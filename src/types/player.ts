@@ -1,0 +1,103 @@
+import type { ReactNode } from "react";
+import type { Lang } from "../theme/i18n";
+
+export type ThemeMode = "light" | "dark";
+export type AccentId = "orange" | "sage" | "slate" | "rose" | "plum" | "graphite";
+export const ACCENT_IDS: AccentId[] = ["orange", "sage", "slate", "rose", "plum", "graphite"];
+export type PlaybackMode = "sequential" | "repeat_one" | "shuffle";
+export type RowWidthMode = "short" | "medium" | "full";
+export type RowHeightMode = "short" | "medium" | "tall";
+export type UiScale = 0.85 | 1 | 1.15 | 1.3;
+
+export const TAG_KEYS = [
+  "codec",
+  "bits",
+  "sampleRate",
+  "bitrate",
+  "channels",
+  "encoding",
+  "fileSize",
+  "year",
+  "genre",
+] as const;
+
+export type TrackTagKey = (typeof TAG_KEYS)[number];
+export const DEFAULT_TRACK_TAGS: TrackTagKey[] = ["codec", "bits", "sampleRate"];
+
+export interface Track {
+  id: string;
+  path: string;
+  subsong?: number;
+  title: string;
+  artist: string;
+  album: string;
+  durationSec: number;
+  codec?: string;
+  bits?: number;
+  sampleRate?: number;
+  bitrate?: number;
+  channels?: number;
+  encodingProfile?: string;
+  isLossless?: boolean;
+  fileSizeBytes?: number;
+  year?: number;
+  genre?: string;
+  coverPath?: string;
+  coverUrl?: string;
+  folderId?: string | null;
+}
+
+export interface FolderGroup {
+  id: string;
+  name: string;
+  path: string;
+  trackIds: string[];
+}
+
+export interface Playlist {
+  id: string;
+  name: string;
+  trackIds: string[];
+}
+
+export interface LyricLine {
+  timeSec: number | null;
+  text: string;
+}
+
+export interface PlaybackState {
+  currentTrackId: string | null;
+  isPlaying: boolean;
+  positionSec: number;
+  durationSec: number;
+  volume: number; // 0..1 linear
+  muted: boolean;
+  mode: PlaybackMode;
+  waveformPeaks: number[] | null;
+}
+
+export interface AppSettings {
+  theme: ThemeMode;
+  accent: AccentId;
+  bgImagePath: string | null;
+  bgImageUrl?: string;
+  bgOpacity: number; // 0..40 (%)
+  bgBlur: number; // 0..20 (px)
+  lang: Lang;
+  waveformEnabled: boolean;
+  rowWidth: RowWidthMode;
+  rowHeight: RowHeightMode;
+  enabledTags: TrackTagKey[];
+  uiScale: UiScale;
+  sidebarWidth: number;
+  sidebarCollapsed: boolean;
+}
+
+export interface ContextMenuEntry {
+  id: string;
+  label: string;
+  danger?: boolean;
+  separatorBefore?: boolean;
+  icon?: ReactNode;
+  onClick: () => void;
+}

@@ -1,0 +1,137 @@
+import type { LyricLine, Track } from "../types/player";
+
+export interface PlayerStatus {
+  available: boolean;
+  loadedFrom: string | null;
+  error: string | null;
+}
+
+export function isTauri(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+export async function toAssetUrl(filePath?: string | null): Promise<string | undefined> {
+  if (!filePath) return undefined;
+  if (!isTauri()) return filePath;
+  const { convertFileSrc } = await import("@tauri-apps/api/core");
+  return convertFileSrc(filePath);
+}
+
+async function getWindow() {
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  return getCurrentWindow();
+}
+
+export async function winMinimize(): Promise<void> {
+  if (!isTauri()) return;
+  const win = await getWindow();
+  await win.minimize();
+}
+
+export async function winToggleMaximize(): Promise<void> {
+  if (!isTauri()) return;
+  const win = await getWindow();
+  await win.toggleMaximize();
+}
+
+export async function winClose(): Promise<void> {
+  if (!isTauri()) return;
+  const win = await getWindow();
+  await win.close();
+}
+
+export async function winStartDragging(): Promise<void> {
+  if (!isTauri()) return;
+  const win = await getWindow();
+  await win.startDragging();
+}
+
+export async function pickFoldersDialog(): Promise<string[]> {
+  if (!isTauri()) return [];
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const selected = await open({ directory: true, multiple: true });
+  if (!selected) return [];
+  return Array.isArray(selected) ? selected : [selected];
+}
+
+export async function pickFilesDialog(): Promise<string[]> {
+  if (!isTauri()) return [];
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const selected = await open({
+    multiple: true,
+    filters: [
+      {
+        name: "Audio",
+        extensions: [
+          "flac",
+          "mp3",
+          "m4a",
+          "aac",
+          "alac",
+          "opus",
+          "ogg",
+          "wav",
+          "aiff",
+          "ape",
+          "wv",
+          "dsf",
+          "dff",
+          "mpc",
+          "shn",
+          "wma",
+        ],
+      },
+    ],
+  });
+  if (!selected) return [];
+  return Array.isArray(selected) ? selected : [selected];
+}
+
+export async function pickImageDialog(): Promise<string | null> {
+  if (!isTauri()) return null;
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const selected = await open({
+    multiple: false,
+    filters: [
+      {
+        name: "Image",
+        extensions: ["jpg", "jpeg", "png", "webp"],
+      },
+    ],
+  });
+  if (!selected) return null;
+  return Array.isArray(selected) ? selected[0] ?? null : selected;
+}
+
+async function invokeSafe<T>(cmd: string, args?: Record<string, unknown>): Promise<T | null> {
+  if (!isTauri()) return null;
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return await invoke<T>(cmd, args);
+  } catch (err) {
+    console.warn(`[tauri:${cmd}]`, err);
+    return null;
+  }
+}
+
+export async function listenEvent<T>(name: string, handler: (payload: T) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<T>(name, (event) => handler(event.payload));
+}
+
+export const backend = {
+  playerStatus: () => invokeSafe<PlayerStatus>("player_status"),
+  scanPaths: (paths: string[]) =>
+    invokeSafe<{ tracks: Track[]; folderName?: string | null }>("scan_paths", { paths }),
+  loadTrack: (path: string) => invokeSafe<void>("player_load", { path }),
+  playPause: (playing: boolean) => invokeSafe<void>("player_set_paused", { paused: !playing }),
+  seek: (positionSec: number) => invokeSafe<void>("player_seek", { positionSec }),
+  setVolume: (volumeDb: number, muted: boolean) =>
+    invokeSafe<void>("player_set_volume", { volumeDb, muted }),
+  getWaveform: (path: string) => invokeSafe<number[] | null>("get_waveform_peaks", { path }),
+  getLyrics: (path: string) => invokeSafe<LyricLine[]>("get_track_lyrics", { path }),
+  prepareBackground: (path: string) => invokeSafe<string>("prepare_background_image", { path }),
+  saveBackgroundData: (sourcePath: string, bytes: number[]) =>
+    invokeSafe<string>("save_background_data", { sourcePath, bytes }),
+};
