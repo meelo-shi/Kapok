@@ -140,6 +140,7 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
 
   const openBlankMenu = (e: React.MouseEvent) => {
     e.preventDefault();
+    const dupCount = activePlaylist.trackIds.length - new Set(activePlaylist.trackIds).size;
     onContextMenu(e.clientX, e.clientY, [
       {
         id: "add-folder",
@@ -153,6 +154,13 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
         icon: <IconMusicNote size={15} />,
         onClick: () => void store.importFiles(),
       },
+      {
+        id: "dedupe",
+        label: dupCount > 0 ? `${t(lang, "plDedupe")} (${dupCount})` : t(lang, "plDedupe"),
+        disabled: dupCount === 0,
+        separatorBefore: true,
+        onClick: () => store.dedupePlaylist(activePlaylist.id),
+      },
     ]);
   };
 
@@ -165,17 +173,27 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
       {activePlaylist.trackIds.length === 0 ? (
         <div className="empty-state" style={{ height: "100%" }}>
           <span>{t(lang, "emptyPlaylist")}</span>
-          <button type="button" className="empty-btn" onClick={() => void store.importFolders()}>
-            <IconFolderOutline size={14} />
-            {t(lang, "menuAddFolder")}
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <button type="button" className="empty-btn" onClick={() => void store.importFolders()}>
+              <IconFolderOutline size={14} />
+              {t(lang, "menuAddFolder")}
+            </button>
+            <button type="button" className="empty-btn" onClick={() => void store.importFiles()}>
+              <IconMusicNote size={14} />
+              {t(lang, "menuAddFiles")}
+            </button>
+          </div>
         </div>
       ) : (
         <div className={`playlist-inner width-${settings.rowWidth}`}>
           {activePlaylist.trackIds.map((id, idx) => {
             const tr = tracks[id];
             if (!tr) return null;
-            const isPlaying = playback.currentTrackId === id;
+            const isPlaying =
+              playback.currentPlaylistId === activePlaylist.id &&
+              playback.currentPlaylistIndex !== null
+                ? playback.currentPlaylistIndex === idx
+                : false;
             const isFav = favoriteTrackIds.includes(id);
             const pills = buildTrackTags(tr, settings.enabledTags, lang);
             return (
@@ -188,9 +206,9 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
                   drag?.fromIdx === idx ? " dragging-source" : ""
                 }`}
                 onPointerDown={(e) => handleRowPointerDown(e, idx, tr)}
-                onDoubleClick={() => store.playTrack(id)}
+                onDoubleClick={() => store.playTrack(id, { playlistId: activePlaylist.id, index: idx })}
                 onClick={() => {
-                  if (!drag) store.playTrack(id);
+                  if (!drag) store.playTrack(id, { playlistId: activePlaylist.id, index: idx });
                 }}
                 onContextMenu={(e) => {
                   e.preventDefault();
@@ -199,13 +217,13 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
                     {
                       id: "play",
                       label: t(lang, "menuPlayNow"),
-                      onClick: () => store.playTrack(id),
+                      onClick: () => store.playTrack(id, { playlistId: activePlaylist.id, index: idx }),
                     },
                     {
                       id: "zoetrope",
                       label: t(lang, "menuOpenZoetrope"),
                       onClick: () => {
-                        if (!isPlaying) store.playTrack(id);
+                        if (!isPlaying) store.playTrack(id, { playlistId: activePlaylist.id, index: idx });
                         store.setZoetropeOpen(true);
                       },
                     },

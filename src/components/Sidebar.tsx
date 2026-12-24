@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatTrackCount, t } from "../theme/i18n";
 import {
   IconClose,
@@ -13,8 +13,22 @@ import {
   IconSidebarToggle,
   IconTrash,
 } from "../theme/icons";
-import type { ContextMenuEntry, Track } from "../types/player";
-import type { ZeotropeStore } from "../state/useStore";
+import type { ContextMenuEntry, FolderGroup, Track } from "../types/player";
+import { collectFolderTrackIds, type ZeotropeStore } from "../state/useStore";
+
+interface FilteredFolderNode {
+  folder: FolderGroup;
+  allTrackIds: string[];
+  directTrackIds: string[];
+  subfolders: FilteredFolderNode[];
+}
+
+function collectFavoritedFolders(list: FolderGroup[], favSet: Set<string>, out: FolderGroup[]): void {
+  for (const f of list) {
+    if (favSet.has(f.id)) out.push(f);
+    if (f.subfolders) collectFavoritedFolders(f.subfolders, favSet, out);
+  }
+}
 
 interface SidebarProps {
   store: ZeotropeStore;
@@ -61,16 +75,35 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
   };
 
   const filteredFolders = useMemo(() => {
-    const out = [];
-    for (const folder of folders) {
-      const folderNameHit = hasQuery && folder.name.toLowerCase().includes(query);
-      const matchedTrackIds = folder.trackIds.filter((id) => {
+    const filterNode = (folder: FolderGroup, ancestorHit: boolean): FilteredFolderNode | null => {
+      const nameHit = hasQuery && folder.name.toLowerCase().includes(query);
+      const showAllHere = !hasQuery || ancestorHit || nameHit;
+      const directTrackIds = folder.trackIds.filter((id) => {
         const tr = tracks[id];
-        return folderNameHit ? !!tr : matchTrack(tr);
+        return showAllHere ? !!tr : matchTrack(tr);
       });
-      if (!hasQuery || folderNameHit || matchedTrackIds.length > 0) {
-        out.push({ folder, trackIds: matchedTrackIds });
+      const subfolders: FilteredFolderNode[] = [];
+      if (folder.subfolders) {
+        for (const sub of folder.subfolders) {
+          const hit = filterNode(sub, ancestorHit || nameHit);
+          if (hit) subfolders.push(hit);
+        }
       }
+      if (showAllHere || directTrackIds.length > 0 || subfolders.length > 0) {
+        return {
+          folder,
+          allTrackIds: collectFolderTrackIds(folder),
+          directTrackIds,
+          subfolders,
+        };
+      }
+      return null;
+    };
+
+    const out: FilteredFolderNode[] = [];
+    for (const f of folders) {
+      const hit = filterNode(f, false);
+      if (hit) out.push(hit);
     }
     return out;
   }, [folders, tracks, query, hasQuery]);
@@ -80,10 +113,12 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
     [singleTrackIds, tracks, query, hasQuery],
   );
 
-  const favFolders = useMemo(
-    () => folders.filter((f) => favoriteFolderIds.includes(f.id) && (!hasQuery || f.name.toLowerCase().includes(query))),
-    [folders, favoriteFolderIds, query, hasQuery],
-  );
+  const favFolders = useMemo(() => {
+    const favSet = new Set(favoriteFolderIds);
+    const out: FolderGroup[] = [];
+    collectFavoritedFolders(folders, favSet, out);
+    return hasQuery ? out.filter((f) => f.name.toLowerCase().includes(query)) : out;
+  }, [folders, favoriteFolderIds, query, hasQuery]);
 
   const favTracks = useMemo(
     () => favoriteTrackIds.filter((id) => matchTrack(tracks[id])),
@@ -93,7 +128,7 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
   const favAllTrackIds = useMemo(() => {
     const set = new Set<string>();
     for (const f of favFolders) {
-      for (const id of f.trackIds) set.add(id);
+      for (const id of collectFolderTrackIds(f)) set.add(id);
     }
     for (const id of favTracks) set.add(id);
     return Array.from(set);
@@ -138,6 +173,158 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
         onClick: () => void store.importFiles(),
       },
     ]);
+  };
+
+  const renderFolderNode = (node: FilteredFolderNode, depth: number): ReactNode => {
+    const { folder, allTrackIds, directTrackIds, subfolders } = node;
+    const isExpanded = hasQuery || expandedFolderIds.has(folder.id);
+    const isFav = favoriteFolderIds.includes(folder.id);
+    const hasActiveTrack = !!playback.currentTrackId && allTrackIds.includes(playback.currentTrackId);
+    const padLeft = 8 + depth * 16;
+    const childPadLeft = 24 + depth * 16;
+
+    return (
+      <div key={folder.id}>
+        <div
+          className={`sidebar-row folder${hasActiveTrack && !isExpanded ? " active" : ""}`}
+          style={{ paddingLeft: padLeft, minHeight: depth === 0 ? 50 : 44 }}
+          role="button"
+          tabIndex={0}
+          onClick={() => store.toggleFolderExpanded(folder.id)}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onContextMenu(e.clientX, e.clientY, [
+              {
+                id: "replace-play",
+                label: t(lang, "tipReplacePlay"),
+                icon: <IconReplacePlay size={14} />,
+                onClick: () => store.replaceAndPlay(allTrackIds, 0),
+              },
+              {
+                id: "append",
+                label: t(lang, "tipAppend"),
+                icon: <IconPlus size={14} />,
+                onClick: () => store.appendToActivePlaylist(allTrackIds),
+              },
+              {
+                id: "fav",
+                label: t(lang, isFav ? "tipUnfav" : "tipFav"),
+                icon: <IconHeart size={14} filled={isFav} />,
+                onClick: () => store.toggleFavoriteFolder(folder.id),
+              },
+              {
+                id: "remove",
+                label: t(lang, "menuRemoveFromLib"),
+                danger: true,
+                separatorBefore: true,
+                icon: <IconTrash size={14} />,
+                onClick: () => store.removeFolder(folder.id),
+              },
+            ]);
+          }}
+        >
+          <div className={`folder-badge${depth > 0 ? " compact" : ""}`}>
+            <IconFolder size={depth > 0 ? 14 : 17} />
+          </div>
+          <div className="sidebar-row-text">
+            <span className="sidebar-row-title" style={depth > 0 ? { fontSize: 12.5 } : undefined}>
+              {folder.name}
+            </span>
+            <span className="sidebar-row-sub">{formatTrackCount(lang, allTrackIds.length)}</span>
+          </div>
+          <div className="sidebar-row-actions" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className={`icon-btn${isFav ? " heart-active" : ""}`}
+              style={{ width: 24, height: 24 }}
+              title={t(lang, isFav ? "tipUnfav" : "tipFav")}
+              onClick={() => store.toggleFavoriteFolder(folder.id)}
+            >
+              <IconHeart size={13} filled={isFav} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              style={{ width: 24, height: 24 }}
+              title={t(lang, "tipReplacePlay")}
+              onClick={() => store.replaceAndPlay(allTrackIds, 0)}
+            >
+              <IconReplacePlay size={13} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              style={{ width: 24, height: 24 }}
+              title={t(lang, "tipAppend")}
+              onClick={() => store.appendToActivePlaylist(allTrackIds)}
+            >
+              <IconPlus size={13} />
+            </button>
+          </div>
+        </div>
+
+        {isExpanded && (
+          <>
+            {subfolders.map((sub) => renderFolderNode(sub, depth + 1))}
+            {directTrackIds.map((id) => {
+              const tr = tracks[id];
+              if (!tr) return null;
+              const active = playback.currentTrackId === id;
+              return (
+                <div
+                  key={`${folder.id}_${id}`}
+                  className={`sidebar-row child${active ? " active" : ""}`}
+                  style={{ paddingLeft: childPadLeft }}
+                  onClick={() => store.playTrack(id)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onContextMenu(e.clientX, e.clientY, [
+                      {
+                        id: "play",
+                        label: t(lang, "menuPlayNow"),
+                        onClick: () => store.playTrack(id),
+                      },
+                      {
+                        id: "append",
+                        label: t(lang, "tipAppend"),
+                        icon: <IconPlus size={14} />,
+                        onClick: () => store.appendToActivePlaylist([id]),
+                      },
+                      {
+                        id: "remove",
+                        label: t(lang, "menuRemoveFromLib"),
+                        danger: true,
+                        separatorBefore: true,
+                        icon: <IconTrash size={14} />,
+                        onClick: () => store.removeTrackFromFolder(folder.id, id),
+                      },
+                    ]);
+                  }}
+                >
+                  <div className="sidebar-row-text">
+                    <span className="sidebar-row-title child-title">{tr.title}</span>
+                    <span className="sidebar-row-sub">{tr.artist}</span>
+                  </div>
+                  <div className="sidebar-row-actions" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      style={{ width: 24, height: 24 }}
+                      title={t(lang, "tipAppend")}
+                      onClick={() => store.appendToActivePlaylist([id])}
+                    >
+                      <IconPlus size={13} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -260,39 +447,59 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
 
                 {(favoritesExpanded || hasQuery) && (
                   <>
-                    {favFolders.map((ff) => (
-                      <div
-                        key={`fav_f_${ff.id}`}
-                        className="sidebar-row child"
-                        onDoubleClick={() => store.replaceAndPlay(ff.trackIds, 0)}
-                        onContextMenu={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          onContextMenu(e.clientX, e.clientY, [
-                            {
-                              id: "play",
-                              label: t(lang, "tipReplacePlay"),
-                              icon: <IconReplacePlay size={14} />,
-                              onClick: () => store.replaceAndPlay(ff.trackIds, 0),
-                            },
-                            {
-                              id: "unfav",
-                              label: t(lang, "tipUnfav"),
-                              icon: <IconHeart size={14} />,
-                              onClick: () => store.toggleFavoriteFolder(ff.id),
-                            },
-                          ]);
-                        }}
-                      >
-                        <div className="folder-badge compact">
-                          <IconFolder size={14} />
+                    {favFolders.map((ff) => {
+                      const fIds = collectFolderTrackIds(ff);
+                      return (
+                        <div
+                          key={`fav_f_${ff.id}`}
+                          className="sidebar-row child"
+                          onDoubleClick={() => store.replaceAndPlay(fIds, 0)}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            onContextMenu(e.clientX, e.clientY, [
+                              {
+                                id: "play",
+                                label: t(lang, "tipReplacePlay"),
+                                icon: <IconReplacePlay size={14} />,
+                                onClick: () => store.replaceAndPlay(fIds, 0),
+                              },
+                              {
+                                id: "append",
+                                label: t(lang, "tipAppend"),
+                                icon: <IconPlus size={14} />,
+                                onClick: () => store.appendToActivePlaylist(fIds),
+                              },
+                              {
+                                id: "unfav",
+                                label: t(lang, "tipUnfav"),
+                                icon: <IconHeart size={14} />,
+                                onClick: () => store.toggleFavoriteFolder(ff.id),
+                              },
+                            ]);
+                          }}
+                        >
+                          <div className="folder-badge compact">
+                            <IconFolder size={14} />
+                          </div>
+                          <div className="sidebar-row-text">
+                            <span className="sidebar-row-title child-title">{ff.name}</span>
+                            <span className="sidebar-row-sub">{formatTrackCount(lang, fIds.length)}</span>
+                          </div>
+                          <div className="sidebar-row-actions" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              style={{ width: 24, height: 24 }}
+                              title={t(lang, "tipAppend")}
+                              onClick={() => store.appendToActivePlaylist(fIds)}
+                            >
+                              <IconPlus size={13} />
+                            </button>
+                          </div>
                         </div>
-                        <div className="sidebar-row-text">
-                          <span className="sidebar-row-title child-title">{ff.name}</span>
-                          <span className="sidebar-row-sub">{formatTrackCount(lang, ff.trackIds.length)}</span>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                     {favTracks.map((id) => {
                       const tr = tracks[id];
                       if (!tr) return null;
@@ -302,116 +509,6 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
                           key={`fav_t_${id}`}
                           className={`sidebar-row child${active ? " active" : ""}`}
                           onDoubleClick={() => store.replaceAndPlay(favAllTrackIds, favAllTrackIds.indexOf(id))}
-                        >
-                          <div className="cover-thumb" style={{ width: 26, height: 26, borderRadius: 5 }}>
-                            {tr.coverUrl ? <img src={tr.coverUrl} alt="" /> : <IconDiscPlaceholder size={14} />}
-                          </div>
-                          <div className="sidebar-row-text">
-                            <span className="sidebar-row-title child-title">{tr.title}</span>
-                            <span className="sidebar-row-sub">{tr.artist}</span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </>
-                )}
-                <div className="sidebar-sep" />
-              </>
-            )}
-
-            {/* Independent folders (NO auto-expand on play; auto-expand only during search) */}
-            {filteredFolders.map(({ folder, trackIds }) => {
-              const isExpanded = hasQuery || expandedFolderIds.has(folder.id);
-              const isFav = favoriteFolderIds.includes(folder.id);
-              const hasActiveTrack = !!playback.currentTrackId && folder.trackIds.includes(playback.currentTrackId);
-              return (
-                <div key={folder.id}>
-                  <div
-                    className={`sidebar-row folder${hasActiveTrack && !isExpanded ? " active" : ""}`}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => store.toggleFolderExpanded(folder.id)}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onContextMenu(e.clientX, e.clientY, [
-                        {
-                          id: "replace-play",
-                          label: t(lang, "tipReplacePlay"),
-                          icon: <IconReplacePlay size={14} />,
-                          onClick: () => store.replaceAndPlay(folder.trackIds, 0),
-                        },
-                        {
-                          id: "append",
-                          label: t(lang, "tipAppend"),
-                          icon: <IconPlus size={14} />,
-                          onClick: () => store.appendToActivePlaylist(folder.trackIds),
-                        },
-                        {
-                          id: "fav",
-                          label: t(lang, isFav ? "tipUnfav" : "tipFav"),
-                          icon: <IconHeart size={14} filled={isFav} />,
-                          onClick: () => store.toggleFavoriteFolder(folder.id),
-                        },
-                        {
-                          id: "remove",
-                          label: t(lang, "menuRemoveFromLib"),
-                          danger: true,
-                          separatorBefore: true,
-                          icon: <IconTrash size={14} />,
-                          onClick: () => store.removeFolder(folder.id),
-                        },
-                      ]);
-                    }}
-                  >
-                    <div className="folder-badge">
-                      <IconFolder size={17} />
-                    </div>
-                    <div className="sidebar-row-text">
-                      <span className="sidebar-row-title">{folder.name}</span>
-                      <span className="sidebar-row-sub">{formatTrackCount(lang, folder.trackIds.length)}</span>
-                    </div>
-                    <div className="sidebar-row-actions" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        type="button"
-                        className={`icon-btn${isFav ? " heart-active" : ""}`}
-                        style={{ width: 24, height: 24 }}
-                        title={t(lang, isFav ? "tipUnfav" : "tipFav")}
-                        onClick={() => store.toggleFavoriteFolder(folder.id)}
-                      >
-                        <IconHeart size={13} filled={isFav} />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        style={{ width: 24, height: 24 }}
-                        title={t(lang, "tipReplacePlay")}
-                        onClick={() => store.replaceAndPlay(folder.trackIds, 0)}
-                      >
-                        <IconReplacePlay size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        style={{ width: 24, height: 24 }}
-                        title={t(lang, "tipAppend")}
-                        onClick={() => store.appendToActivePlaylist(folder.trackIds)}
-                      >
-                        <IconPlus size={13} />
-                      </button>
-                    </div>
-                  </div>
-
-                  {isExpanded &&
-                    trackIds.map((id) => {
-                      const tr = tracks[id];
-                      if (!tr) return null;
-                      const active = playback.currentTrackId === id;
-                      return (
-                        <div
-                          key={`${folder.id}_${id}`}
-                          className={`sidebar-row child${active ? " active" : ""}`}
-                          onClick={() => store.playTrack(id)}
                           onContextMenu={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
@@ -428,26 +525,43 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
                                 onClick: () => store.appendToActivePlaylist([id]),
                               },
                               {
-                                id: "remove",
-                                label: t(lang, "menuRemoveFromLib"),
-                                danger: true,
-                                separatorBefore: true,
-                                icon: <IconTrash size={14} />,
-                                onClick: () => store.removeTrackFromFolder(folder.id, id),
+                                id: "unfav",
+                                label: t(lang, "tipUnfav"),
+                                icon: <IconHeart size={14} />,
+                                onClick: () => store.toggleFavoriteTrack(id),
                               },
                             ]);
                           }}
                         >
+                          <div className="cover-thumb" style={{ width: 26, height: 26, borderRadius: 5 }}>
+                            {tr.coverUrl ? <img src={tr.coverUrl} alt="" /> : <IconDiscPlaceholder size={14} />}
+                          </div>
                           <div className="sidebar-row-text">
                             <span className="sidebar-row-title child-title">{tr.title}</span>
                             <span className="sidebar-row-sub">{tr.artist}</span>
                           </div>
+                          <div className="sidebar-row-actions" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              style={{ width: 24, height: 24 }}
+                              title={t(lang, "tipAppend")}
+                              onClick={() => store.appendToActivePlaylist([id])}
+                            >
+                              <IconPlus size={13} />
+                            </button>
+                          </div>
                         </div>
                       );
                     })}
-                </div>
-              );
-            })}
+                  </>
+                )}
+                <div className="sidebar-sep" />
+              </>
+            )}
+
+            {/* Recursive Independent Folders (NO auto-expand on play; auto-expand during search) */}
+            {filteredFolders.map((node) => renderFolderNode(node, 0))}
 
             {/* Implicit Singles Group: 单曲 / Singles */}
             {filteredSingles.length > 0 && (
@@ -509,6 +623,17 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
                         <div className="sidebar-row-text">
                           <span className="sidebar-row-title child-title">{tr.title}</span>
                           <span className="sidebar-row-sub">{tr.artist}</span>
+                        </div>
+                        <div className="sidebar-row-actions" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            style={{ width: 24, height: 24 }}
+                            title={t(lang, "tipAppend")}
+                            onClick={() => store.appendToActivePlaylist([id])}
+                          >
+                            <IconPlus size={13} />
+                          </button>
                         </div>
                       </div>
                     );

@@ -50,8 +50,10 @@ export function ContextMenu({ x, y, entries, onClose }: ContextMenuProps) {
             {entry.separatorBefore && <div className="menu-sep" />}
             <button
               type="button"
+              disabled={entry.disabled}
               className={`menu-item${entry.danger ? " danger" : ""}`}
               onClick={() => {
+                if (entry.disabled) return;
                 onClose();
                 entry.onClick();
               }}

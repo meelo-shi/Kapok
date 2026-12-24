@@ -102,14 +102,16 @@ function ZoetropeFramePane({
 
       {/* Right ~26%: Synced lyrics */}
       <div className="zoetrope-lyrics-pane">
-        <div className="zoetrope-meta-head">
-          <h2 className="zoetrope-title">{track?.title ?? t(lang, "idleTitle")}</h2>
-          {track && (
-            <p className="zoetrope-sub">
-              {[track.artist, track.album].filter(Boolean).join(" · ")}
-            </p>
-          )}
-        </div>
+        {track && (
+          <div className="zoetrope-meta-head">
+            <h2 className="zoetrope-title">{track.title}</h2>
+            {(track.artist || track.album) && (
+              <p className="zoetrope-sub">
+                {[track.artist, track.album].filter(Boolean).join(" · ")}
+              </p>
+            )}
+          </div>
+        )}
 
         <div
           ref={scrollRef}

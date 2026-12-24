@@ -54,15 +54,20 @@ export function PlayerBar({ store }: PlayerBarProps) {
       />
 
       <div className="player-bar">
-        {/* Left: Cover + Title + Artist (toggle Zoetrope overlay) */}
+        {/* Left: Cover + Title + Artist (toggle Zoetrope overlay when playing) */}
         <div
           className="player-left"
-          role="button"
-          tabIndex={0}
-          title={t(lang, "tipDetails")}
-          onClick={() => store.setZoetropeOpen(!store.zoetropeOpen)}
+          role={currentTrack ? "button" : undefined}
+          tabIndex={currentTrack ? 0 : -1}
+          title={currentTrack ? t(lang, "tipDetails") : undefined}
+          style={currentTrack ? undefined : { cursor: "default", pointerEvents: "none" }}
+          onClick={() => {
+            if (currentTrack) store.setZoetropeOpen(!store.zoetropeOpen);
+          }}
           onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") store.setZoetropeOpen(!store.zoetropeOpen);
+            if (currentTrack && (e.key === "Enter" || e.key === " ")) {
+              store.setZoetropeOpen(!store.zoetropeOpen);
+            }
           }}
         >
           <div className="cover-thumb" style={{ width: 46, height: 46, borderRadius: 7 }}>
@@ -72,10 +77,12 @@ export function PlayerBar({ store }: PlayerBarProps) {
               <IconDiscPlaceholder size={22} />
             )}
           </div>
-          <div className="player-now-text">
-            <span className="player-now-title">{currentTrack?.title ?? t(lang, "idleTitle")}</span>
-            {currentTrack?.artist && <span className="player-now-artist">{currentTrack.artist}</span>}
-          </div>
+          {currentTrack && (
+            <div className="player-now-text">
+              <span className="player-now-title">{currentTrack.title}</span>
+              {currentTrack.artist && <span className="player-now-artist">{currentTrack.artist}</span>}
+            </div>
+          )}
         </div>
 
         {/* Center: [Heart] [Prev] (Play/Pause) [Next] [Mode] */}

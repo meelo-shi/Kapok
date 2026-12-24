@@ -52,6 +52,7 @@ export interface FolderGroup {
   name: string;
   path: string;
   trackIds: string[];
+  subfolders?: FolderGroup[];
 }
 
 export interface Playlist {
@@ -67,6 +68,8 @@ export interface LyricLine {
 
 export interface PlaybackState {
   currentTrackId: string | null;
+  currentPlaylistId: string | null;
+  currentPlaylistIndex: number | null;
   isPlaying: boolean;
   positionSec: number;
   durationSec: number;
@@ -97,6 +100,7 @@ export interface ContextMenuEntry {
   id: string;
   label: string;
   danger?: boolean;
+  disabled?: boolean;
   separatorBefore?: boolean;
   icon?: ReactNode;
   onClick: () => void;

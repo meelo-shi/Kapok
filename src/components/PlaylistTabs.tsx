@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { t } from "../theme/i18n";
-import { IconClose, IconPlus, IconTrash } from "../theme/icons";
+import { IconClose, IconPlus } from "../theme/icons";
 import type { ContextMenuEntry } from "../types/player";
 import type { ZeotropeStore } from "../state/useStore";
+
+function countDuplicates(ids: string[]): number {
+  return ids.length - new Set(ids).size;
+}
 
 interface PlaylistTabsProps {
   store: ZeotropeStore;
@@ -54,30 +58,21 @@ export function PlaylistTabs({ store, onContextMenu }: PlaylistTabsProps) {
             onContextMenu={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              const items: ContextMenuEntry[] = [
+              const dupCount = countDuplicates(pl.trackIds);
+              onContextMenu(e.clientX, e.clientY, [
                 {
                   id: "rename",
                   label: t(lang, "plRename"),
                   onClick: () => beginRename(pl.id, pl.name),
                 },
                 {
-                  id: "new",
-                  label: t(lang, "menuNewPlaylist"),
-                  icon: <IconPlus size={13} />,
-                  onClick: store.createPlaylist,
-                },
-              ];
-              if (canClose) {
-                items.push({
-                  id: "delete",
-                  label: t(lang, "plDelete"),
-                  danger: true,
+                  id: "dedupe",
+                  label: dupCount > 0 ? `${t(lang, "plDedupe")} (${dupCount})` : t(lang, "plDedupe"),
+                  disabled: dupCount === 0,
                   separatorBefore: true,
-                  icon: <IconTrash size={13} />,
-                  onClick: () => store.deletePlaylist(pl.id),
-                });
-              }
-              onContextMenu(e.clientX, e.clientY, items);
+                  onClick: () => store.dedupePlaylist(pl.id),
+                },
+              ]);
             }}
           >
             {isEditing ? (

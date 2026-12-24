@@ -1,5 +1,12 @@
 import type { LyricLine, Track } from "../types/player";
 
+export interface FolderTreeDto {
+  name: string;
+  path: string;
+  trackIds: string[];
+  subfolders: FolderTreeDto[];
+}
+
 export interface PlayerStatus {
   available: boolean;
   loadedFrom: string | null;
@@ -123,7 +130,9 @@ export async function listenEvent<T>(name: string, handler: (payload: T) => void
 export const backend = {
   playerStatus: () => invokeSafe<PlayerStatus>("player_status"),
   scanPaths: (paths: string[]) =>
-    invokeSafe<{ tracks: Track[]; folderName?: string | null }>("scan_paths", { paths }),
+    invokeSafe<{ tracks: Track[]; folderName?: string | null; folderTrees?: FolderTreeDto[] }>("scan_paths", {
+      paths,
+    }),
   loadTrack: (path: string) => invokeSafe<void>("player_load", { path }),
   playPause: (playing: boolean) => invokeSafe<void>("player_set_paused", { paused: !playing }),
   seek: (positionSec: number) => invokeSafe<void>("player_seek", { positionSec }),

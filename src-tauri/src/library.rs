@@ -5,9 +5,9 @@ use lofty::prelude::{Accessor, ItemKey};
 use lofty::probe::Probe;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
-use walkdir::WalkDir;
+use std::path::Path;
 
 const AUDIO_EXTS: &[&str] = &[
     "flac", "mp3", "m4a", "aac", "alac", "opus", "ogg", "oga", "wav", "aiff", "aif", "ape", "wv",
@@ -50,9 +50,19 @@ pub struct TrackDto {
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct FolderTreeDto {
+    pub name: String,
+    pub path: String,
+    pub track_ids: Vec<String>,
+    pub subfolders: Vec<FolderTreeDto>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ScanResult {
     pub tracks: Vec<TrackDto>,
     pub folder_name: Option<String>,
+    pub folder_trees: Vec<FolderTreeDto>,
 }
 
 #[derive(Clone, Serialize)]
@@ -238,39 +248,115 @@ fn read_track_meta(path: &Path, cache_dir: &Path) -> TrackDto {
     }
 }
 
+fn scan_folder_recursive(
+    dir: &Path,
+    cache_dir: &Path,
+    tracks_by_path: &mut BTreeMap<String, TrackDto>,
+    ordered_ids: &mut Vec<String>,
+) -> Option<FolderTreeDto> {
+    let entries = fs::read_dir(dir).ok()?;
+    let mut files = Vec::new();
+    let mut dirs = Vec::new();
+
+    for entry in entries.filter_map(|e| e.ok()) {
+        let ep = entry.path();
+        if ep.is_dir() {
+            dirs.push(ep);
+        } else if ep.is_file() && is_audio_file(&ep) {
+            files.push(ep);
+        }
+    }
+
+    files.sort_by(|a, b| {
+        a.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_lowercase()
+            .cmp(&b.file_name().unwrap_or_default().to_string_lossy().to_lowercase())
+    });
+    dirs.sort_by(|a, b| {
+        a.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_lowercase()
+            .cmp(&b.file_name().unwrap_or_default().to_string_lossy().to_lowercase())
+    });
+
+    let mut track_ids = Vec::new();
+    for fp in files {
+        let key = fp.to_string_lossy().into_owned();
+        let id = if let Some(existing) = tracks_by_path.get(&key) {
+            existing.id.clone()
+        } else {
+            let meta = read_track_meta(&fp, cache_dir);
+            let tid = meta.id.clone();
+            ordered_ids.push(key.clone());
+            tracks_by_path.insert(key, meta);
+            tid
+        };
+        track_ids.push(id);
+    }
+
+    let mut subfolders = Vec::new();
+    for dp in dirs {
+        if let Some(sub) = scan_folder_recursive(&dp, cache_dir, tracks_by_path, ordered_ids) {
+            subfolders.push(sub);
+        }
+    }
+
+    if track_ids.is_empty() && subfolders.is_empty() {
+        return None;
+    }
+
+    let name = dir
+        .file_name()
+        .and_then(|s| s.to_str())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| dir.to_string_lossy().into_owned());
+
+    Some(FolderTreeDto {
+        name,
+        path: dir.to_string_lossy().into_owned(),
+        track_ids,
+        subfolders,
+    })
+}
+
 pub fn scan_paths(paths: &[String], cache_dir: &Path) -> ScanResult {
-    let mut audio_files: Vec<PathBuf> = Vec::new();
+    let mut tracks_by_path: BTreeMap<String, TrackDto> = BTreeMap::new();
+    let mut ordered_keys: Vec<String> = Vec::new();
+    let mut folder_trees: Vec<FolderTreeDto> = Vec::new();
     let mut folder_name: Option<String> = None;
 
     for raw in paths {
         let p = Path::new(raw);
         if p.is_dir() {
-            if folder_name.is_none() {
-                folder_name = p
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .map(|s| s.to_string());
-            }
-            for entry in WalkDir::new(p).follow_links(false).into_iter().filter_map(|e| e.ok()) {
-                let ep = entry.path();
-                if ep.is_file() && is_audio_file(ep) {
-                    audio_files.push(ep.to_path_buf());
+            if let Some(tree) = scan_folder_recursive(p, cache_dir, &mut tracks_by_path, &mut ordered_keys) {
+                if folder_name.is_none() {
+                    folder_name = Some(tree.name.clone());
                 }
+                folder_trees.push(tree);
             }
         } else if p.is_file() && is_audio_file(p) {
-            audio_files.push(p.to_path_buf());
+            let key = p.to_string_lossy().into_owned();
+            if !tracks_by_path.contains_key(&key) {
+                let meta = read_track_meta(p, cache_dir);
+                ordered_keys.push(key.clone());
+                tracks_by_path.insert(key, meta);
+            }
         }
     }
 
-    audio_files.sort_by(|a, b| a.to_string_lossy().to_lowercase().cmp(&b.to_string_lossy().to_lowercase()));
-    audio_files.dedup();
-
-    let tracks = audio_files
-        .iter()
-        .map(|p| read_track_meta(p, cache_dir))
+    let tracks = ordered_keys
+        .into_iter()
+        .filter_map(|k| tracks_by_path.remove(&k))
         .collect();
 
-    ScanResult { tracks, folder_name }
+    ScanResult {
+        tracks,
+        folder_name,
+        folder_trees,
+    }
 }
 
 fn parse_lrc_timestamp(token: &str) -> Option<f64> {

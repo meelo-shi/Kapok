@@ -7,6 +7,7 @@ import {
   pickFoldersDialog,
   pickImageDialog,
   toAssetUrl,
+  type FolderTreeDto,
 } from "../lib/tauri";
 import { linearToDb } from "../lib/format";
 import { t, type Lang } from "../theme/i18n";
@@ -70,6 +71,65 @@ function defaultSettings(): AppSettings {
 
 function makeId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export function collectFolderTrackIds(folder: FolderGroup): string[] {
+  const out: string[] = [];
+  if (folder.subfolders) {
+    for (const sub of folder.subfolders) {
+      out.push(...collectFolderTrackIds(sub));
+    }
+  }
+  out.push(...folder.trackIds);
+  return out;
+}
+
+function buildFolderGroup(dto: FolderTreeDto): FolderGroup {
+  return {
+    id: makeId("fld"),
+    name: dto.name,
+    path: dto.path,
+    trackIds: dto.trackIds,
+    subfolders: dto.subfolders.length > 0 ? dto.subfolders.map(buildFolderGroup) : undefined,
+  };
+}
+
+function collectRemovedFolderIds(list: FolderGroup[], targetId: string, out: Set<string>): void {
+  for (const f of list) {
+    if (f.id === targetId) {
+      const mark = (node: FolderGroup) => {
+        out.add(node.id);
+        node.subfolders?.forEach(mark);
+      };
+      mark(f);
+      return;
+    }
+    if (f.subfolders) collectRemovedFolderIds(f.subfolders, targetId, out);
+  }
+}
+
+function removeFolderInTree(list: FolderGroup[], targetId: string): FolderGroup[] {
+  const out: FolderGroup[] = [];
+  for (const f of list) {
+    if (f.id === targetId) continue;
+    const nextSubs = f.subfolders ? removeFolderInTree(f.subfolders, targetId) : undefined;
+    const cleanedSubs = nextSubs && nextSubs.length > 0 ? nextSubs : undefined;
+    if (f.subfolders && !cleanedSubs && f.trackIds.length === 0) continue;
+    out.push(cleanedSubs === f.subfolders ? f : { ...f, subfolders: cleanedSubs });
+  }
+  return out;
+}
+
+function removeTrackInTree(list: FolderGroup[], folderId: string, trackId: string): FolderGroup[] {
+  return list.map((f) => {
+    if (f.id === folderId) {
+      return { ...f, trackIds: f.trackIds.filter((id) => id !== trackId) };
+    }
+    if (f.subfolders) {
+      return { ...f, subfolders: removeTrackInTree(f.subfolders, folderId, trackId) };
+    }
+    return f;
+  });
 }
 
 function loadInitialState(): PersistedState {
@@ -163,6 +223,8 @@ export function useZeotropeStore() {
 
   const [playback, setPlayback] = useState<PlaybackState>({
     currentTrackId: null,
+    currentPlaylistId: null,
+    currentPlaylistIndex: null,
     isPlaying: false,
     positionSec: 0,
     durationSec: 0,
@@ -406,8 +468,14 @@ export function useZeotropeStore() {
   }, []);
 
   const removeFolder = useCallback((folderId: string) => {
-    setFolders((prev) => prev.filter((f) => f.id !== folderId));
-    setFavoriteFolderIds((prev) => prev.filter((id) => id !== folderId));
+    setFolders((prev) => {
+      const removedIds = new Set<string>();
+      collectRemovedFolderIds(prev, folderId, removedIds);
+      if (removedIds.size > 0) {
+        setFavoriteFolderIds((favs) => favs.filter((id) => !removedIds.has(id)));
+      }
+      return removeFolderInTree(prev, folderId);
+    });
   }, []);
 
   const removeSingleTrack = useCallback((trackId: string) => {
@@ -415,9 +483,7 @@ export function useZeotropeStore() {
   }, []);
 
   const removeTrackFromFolder = useCallback((folderId: string, trackId: string) => {
-    setFolders((prev) =>
-      prev.map((f) => (f.id === folderId ? { ...f, trackIds: f.trackIds.filter((id) => id !== trackId) } : f)),
-    );
+    setFolders((prev) => removeTrackInTree(prev, folderId, trackId));
   }, []);
 
   // Import audio folders / files
@@ -436,21 +502,17 @@ export function useZeotropeStore() {
     }
     setTracks((prev) => ({ ...prev, ...newTracks }));
 
-    const isFolderImport = !asSingles && !!result.folderName;
-    if (!isFolderImport) {
+    const trees = result.folderTrees ?? [];
+    if (asSingles || trees.length === 0) {
       setSingleTrackIds((prev) => Array.from(new Set([...prev, ...ids])));
     } else {
-      const folderPath = paths[0];
-      const name = result.folderName || folderPath.replace(/^.*[\\/]/, "") || folderPath;
-      const folderId = makeId("fld");
-      setFolders((prev) => [...prev, { id: folderId, name, path: folderPath, trackIds: ids }]);
+      const groups = trees.map(buildFolderGroup);
+      setFolders((prev) => [...prev, ...groups]);
     }
 
     setPlaylists((prev) =>
       prev.map((pl) =>
-        pl.id === activePlaylistId
-          ? { ...pl, trackIds: Array.from(new Set([...pl.trackIds, ...ids])) }
-          : pl,
+        pl.id === activePlaylistId ? { ...pl, trackIds: [...pl.trackIds, ...ids] } : pl,
       ),
     );
   }, [activePlaylistId]);
@@ -496,6 +558,11 @@ export function useZeotropeStore() {
         if (cur !== id) return cur;
         return next[Math.min(idx, next.length - 1)].id;
       });
+      setPlayback((pb) =>
+        pb.currentPlaylistId === id
+          ? { ...pb, currentPlaylistId: null, currentPlaylistIndex: null }
+          : pb,
+      );
       return next;
     });
   }, []);
@@ -509,6 +576,39 @@ export function useZeotropeStore() {
     [activePlaylistId],
   );
 
+  const dedupePlaylist = useCallback(
+    (playlistId?: string) => {
+      const targetId = playlistId ?? activePlaylistId;
+      const targetPl = playlists.find((p) => p.id === targetId);
+      if (!targetPl) return;
+      const seen = new Map<string, number>();
+      const nextIds: string[] = [];
+      const indexMap: number[] = [];
+      for (const id of targetPl.trackIds) {
+        const existing = seen.get(id);
+        if (existing !== undefined) {
+          indexMap.push(existing);
+        } else {
+          const newIdx = nextIds.length;
+          seen.set(id, newIdx);
+          nextIds.push(id);
+          indexMap.push(newIdx);
+        }
+      }
+      if (nextIds.length === targetPl.trackIds.length) return;
+
+      setPlaylists((prev) =>
+        prev.map((pl) => (pl.id === targetId ? { ...pl, trackIds: nextIds } : pl)),
+      );
+      setPlayback((pb) => {
+        if (pb.currentPlaylistId !== targetId || pb.currentPlaylistIndex === null) return pb;
+        const mapped = indexMap[pb.currentPlaylistIndex];
+        return mapped !== undefined ? { ...pb, currentPlaylistIndex: mapped } : pb;
+      });
+    },
+    [activePlaylistId, playlists],
+  );
+
   const removeFromActivePlaylist = useCallback(
     (index: number) => {
       setPlaylists((prev) =>
@@ -519,37 +619,68 @@ export function useZeotropeStore() {
           return { ...pl, trackIds: nextIds };
         }),
       );
+      setPlayback((pb) => {
+        if (pb.currentPlaylistId !== activePlaylistId || pb.currentPlaylistIndex === null) return pb;
+        if (index === pb.currentPlaylistIndex) {
+          return { ...pb, currentPlaylistIndex: null };
+        }
+        if (index < pb.currentPlaylistIndex) {
+          return { ...pb, currentPlaylistIndex: pb.currentPlaylistIndex - 1 };
+        }
+        return pb;
+      });
     },
     [activePlaylistId],
   );
 
   const reorderActivePlaylist = useCallback(
     (fromIdx: number, insertIdx: number) => {
+      const len = activePlaylist.trackIds.length;
+      if (fromIdx < 0 || fromIdx >= len) return;
+      const clamped = Math.max(0, Math.min(len, insertIdx));
+      const target = clamped > fromIdx ? clamped - 1 : clamped;
+      if (target === fromIdx) return;
       setPlaylists((prev) =>
         prev.map((pl) => {
           if (pl.id !== activePlaylistId) return pl;
           if (fromIdx < 0 || fromIdx >= pl.trackIds.length) return pl;
-          const clamped = Math.max(0, Math.min(pl.trackIds.length, insertIdx));
-          const target = clamped > fromIdx ? clamped - 1 : clamped;
-          if (target === fromIdx) return pl;
+          const tIdx = Math.min(pl.trackIds.length - 1, target);
           const next = pl.trackIds.slice();
           const [moved] = next.splice(fromIdx, 1);
-          next.splice(target, 0, moved);
+          next.splice(tIdx, 0, moved);
           return { ...pl, trackIds: next };
         }),
       );
+      setPlayback((pb) => {
+        if (pb.currentPlaylistId !== activePlaylistId || pb.currentPlaylistIndex === null) {
+          return pb;
+        }
+        const cur = pb.currentPlaylistIndex;
+        if (cur === fromIdx) {
+          return { ...pb, currentPlaylistIndex: target };
+        }
+        if (fromIdx < cur && cur <= target) {
+          return { ...pb, currentPlaylistIndex: cur - 1 };
+        }
+        if (target <= cur && cur < fromIdx) {
+          return { ...pb, currentPlaylistIndex: cur + 1 };
+        }
+        return pb;
+      });
     },
-    [activePlaylistId],
+    [activePlaylistId, activePlaylist.trackIds.length],
   );
 
   // Playback actions
   const playTrack = useCallback(
-    (trackId: string) => {
+    (trackId: string, playlistCtx?: { playlistId: string; index: number } | null) => {
       const tr = tracks[trackId];
       if (!tr) return;
       setPlayback((p) => ({
         ...p,
         currentTrackId: trackId,
+        currentPlaylistId: playlistCtx ? playlistCtx.playlistId : null,
+        currentPlaylistIndex: playlistCtx ? playlistCtx.index : null,
         isPlaying: true,
         positionSec: 0,
         durationSec: tr.durationSec || 0,
@@ -582,8 +713,9 @@ export function useZeotropeStore() {
       setPlaylists((prev) =>
         prev.map((pl) => (pl.id === activePlaylistId ? { ...pl, trackIds: [...trackIds] } : pl)),
       );
-      const target = trackIds[Math.max(0, Math.min(trackIds.length - 1, startIndex))];
-      playTrack(target);
+      const clampedIdx = Math.max(0, Math.min(trackIds.length - 1, startIndex));
+      const target = trackIds[clampedIdx];
+      playTrack(target, { playlistId: activePlaylistId, index: clampedIdx });
     },
     [activePlaylistId, playTrack],
   );
@@ -598,6 +730,8 @@ export function useZeotropeStore() {
           return {
             ...p,
             currentTrackId: firstId,
+            currentPlaylistId: activePlaylist.id,
+            currentPlaylistIndex: 0,
             isPlaying: true,
             positionSec: 0,
             durationSec: tr.durationSec || 0,
@@ -608,26 +742,40 @@ export function useZeotropeStore() {
       void backend.playPause(next);
       return { ...p, isPlaying: next };
     });
-  }, [activePlaylist.trackIds, tracks]);
+  }, [activePlaylist.id, activePlaylist.trackIds, tracks]);
 
   const stepTrack = useCallback(
     (dir: 1 | -1) => {
       const ids = activePlaylist.trackIds;
       if (ids.length === 0) return;
       setSlideDirHint({ dir, at: Date.now() });
+      const curIdx =
+        playback.currentPlaylistId === activePlaylist.id &&
+        playback.currentPlaylistIndex !== null &&
+        playback.currentPlaylistIndex < ids.length
+          ? playback.currentPlaylistIndex
+          : playback.currentTrackId
+            ? ids.indexOf(playback.currentTrackId)
+            : -1;
       if (playback.mode === "shuffle" && ids.length > 1) {
-        const curIdx = playback.currentTrackId ? ids.indexOf(playback.currentTrackId) : -1;
         let rand = Math.floor(Math.random() * ids.length);
         if (rand === curIdx) rand = (rand + 1) % ids.length;
-        playTrack(ids[rand]);
+        playTrack(ids[rand], { playlistId: activePlaylist.id, index: rand });
         return;
       }
-      const curIdx = playback.currentTrackId ? ids.indexOf(playback.currentTrackId) : -1;
       const nextIdx =
         curIdx === -1 ? (dir > 0 ? 0 : ids.length - 1) : (curIdx + dir + ids.length) % ids.length;
-      playTrack(ids[nextIdx]);
+      playTrack(ids[nextIdx], { playlistId: activePlaylist.id, index: nextIdx });
     },
-    [activePlaylist.trackIds, playback.currentTrackId, playback.mode, playTrack],
+    [
+      activePlaylist.id,
+      activePlaylist.trackIds,
+      playback.currentPlaylistId,
+      playback.currentPlaylistIndex,
+      playback.currentTrackId,
+      playback.mode,
+      playTrack,
+    ],
   );
 
   const seekTo = useCallback((posSec: number) => {
@@ -761,22 +909,31 @@ export function useZeotropeStore() {
             void backend.loadTrack(tr.path);
             return;
           }
-          let nextId: string;
+          const curIdx =
+            pb.currentPlaylistId === pl.id &&
+            pb.currentPlaylistIndex !== null &&
+            pb.currentPlaylistIndex < ids.length
+              ? pb.currentPlaylistIndex
+              : pb.currentTrackId
+                ? ids.indexOf(pb.currentTrackId)
+                : -1;
+          let nextIdx: number;
           if (pb.mode === "shuffle" && ids.length > 1) {
-            const curIdx = pb.currentTrackId ? ids.indexOf(pb.currentTrackId) : -1;
             let rand = Math.floor(Math.random() * ids.length);
             if (rand === curIdx) rand = (rand + 1) % ids.length;
-            nextId = ids[rand];
+            nextIdx = rand;
           } else {
-            const curIdx = pb.currentTrackId ? ids.indexOf(pb.currentTrackId) : -1;
-            nextId = ids[(curIdx + 1 + ids.length) % ids.length];
+            nextIdx = (curIdx + 1 + ids.length) % ids.length;
           }
+          const nextId = ids[nextIdx];
           const nextTr = trMap[nextId];
           if (nextTr) {
             setSlideDirHint({ dir: 1, at: Date.now() });
             setPlayback((p) => ({
               ...p,
               currentTrackId: nextId,
+              currentPlaylistId: pl.id,
+              currentPlaylistIndex: nextIdx,
               isPlaying: true,
               positionSec: 0,
               durationSec: nextTr.durationSec || 0,
@@ -857,6 +1014,7 @@ export function useZeotropeStore() {
     renamePlaylist,
     deletePlaylist,
     appendToActivePlaylist,
+    dedupePlaylist,
     removeFromActivePlaylist,
     reorderActivePlaylist,
     playTrack,
