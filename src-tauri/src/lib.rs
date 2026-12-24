@@ -134,7 +134,7 @@ pub fn run() {
             let cache_dir = app
                 .path()
                 .app_cache_dir()
-                .unwrap_or_else(|_| std::env::temp_dir().join("zeotrope-cache"));
+                .unwrap_or_else(|_| std::env::temp_dir().join("kapok-cache"));
             let _ = std::fs::create_dir_all(&cache_dir);
             let player = Arc::new(MpvPlayer::init(app.handle().clone()));
             app.manage(AppState { player, cache_dir });
@@ -153,5 +153,5 @@ pub fn run() {
             save_background_data,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Zeotrope");
+        .expect("error while running Kapok");
 }

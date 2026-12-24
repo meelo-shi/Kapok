@@ -82,7 +82,7 @@ impl MpvApi {
     fn load() -> Result<(Self, String), String> {
         let mut candidates: Vec<PathBuf> = Vec::new();
 
-        if let Ok(custom) = std::env::var("ZEOTROPE_LIBMPV_PATH") {
+        if let Ok(custom) = std::env::var("KAPOK_LIBMPV_PATH") {
             let p = PathBuf::from(&custom);
             if p.is_dir() {
                 #[cfg(windows)]
@@ -348,7 +348,7 @@ impl MpvPlayer {
         let raw_ctx = RawCtx(ctx);
 
         let event_thread = thread::Builder::new()
-            .name("zeotrope-mpv-events".into())
+            .name("kapok-mpv-events".into())
             .spawn(move || {
                 let raw_ctx = raw_ctx;
                 let mut last_pos_emit = Instant::now() - Duration::from_secs(1);

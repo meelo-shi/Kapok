@@ -119,7 +119,7 @@ export function WaveformBar({
       const fromBg = WAVE_COLORS[prevLook.theme].bg;
       const fromPlayed = WAVE_COLORS[prevLook.theme].accents[prevLook.accent];
       const start = performance.now();
-      const dur = 1200;
+      const dur = 1500;
       const tick = (now: number) => {
         const p = Math.min(1, (now - start) / dur);
         const eased = easeInOutSmooth(p);

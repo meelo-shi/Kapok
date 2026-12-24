@@ -172,7 +172,7 @@ export function useZeotropeStore() {
   const themeAnimTimerRef = useRef<number | null>(null);
   const isFirstThemeRef = useRef(true);
 
-  // Sync theme & accent onto <html> with a gentle 1.2s cross-fade (works even if Windows reduced-motion is ON)
+  // Sync theme & accent onto <html> with a gentle 1.5s cross-fade (works even if Windows reduced-motion is ON)
   useEffect(() => {
     const root = document.documentElement;
     if (isFirstThemeRef.current) {
@@ -195,7 +195,7 @@ export function useZeotropeStore() {
     themeAnimTimerRef.current = window.setTimeout(() => {
       root.classList.remove("theme-transitioning");
       themeAnimTimerRef.current = null;
-    }, 1320);
+    }, 1620);
 
     return () => {
       cancelAnimationFrame(raf1);

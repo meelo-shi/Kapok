@@ -1,13 +1,13 @@
 [package]
-name = "zeotrope"
+name = "kapok"
 version = "0.1.0"
-description = "Zeotrope (走马灯) — Standalone minimalist desktop music player"
+description = "Kapok — Standalone minimalist desktop music player"
 authors = ["meelo-shi"]
 license = "AGPL-3.0-or-later"
 edition = "2021"
 
 [lib]
-name = "zeotrope_lib"
+name = "kapok_lib"
 crate-type = ["rlib"]
 
 [build-dependencies]

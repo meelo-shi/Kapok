@@ -1609,6 +1609,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "kapok"
+version = "0.1.0"
+dependencies = [
+ "libloading 0.8.9",
+ "lofty",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "symphonia",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "walkdir",
+]
+
+[[package]]
 name = "keyboard-types"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4338,22 +4354,6 @@ dependencies = [
  "quote",
  "syn 3.0.10",
  "synstructure",
-]
-
-[[package]]
-name = "zeotrope"
-version = "0.1.0"
-dependencies = [
- "libloading 0.8.9",
- "lofty",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "symphonia",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "walkdir",
 ]
 
 [[package]]
