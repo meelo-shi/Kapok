@@ -47,6 +47,16 @@ export function App() {
         store.setZoetropeOpen(false);
         return;
       }
+      if (!inInput && store.zoetropeOpen && e.key === "ArrowLeft") {
+        e.preventDefault();
+        store.stepTrack(-1);
+        return;
+      }
+      if (!inInput && store.zoetropeOpen && e.key === "ArrowRight") {
+        e.preventDefault();
+        store.stepTrack(1);
+        return;
+      }
       if (!inInput && e.code === "Space") {
         e.preventDefault();
         store.togglePlayPause();

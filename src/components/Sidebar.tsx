@@ -260,11 +260,6 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
 
                 {(favoritesExpanded || hasQuery) && (
                   <>
-                    {favFolders.length === 0 && favTracks.length === 0 && (
-                      <div style={{ padding: "4px 12px 8px 28px", fontSize: 11.5, color: "var(--text-muted)" }}>
-                        {t(lang, "emptyFavorites")}
-                      </div>
-                    )}
                     {favFolders.map((ff) => (
                       <div
                         key={`fav_f_${ff.id}`}

@@ -155,7 +155,11 @@ export function useZeotropeStore() {
   const [singlesExpanded, setSinglesExpanded] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [zoetropeOpen, setZoetropeOpen] = useState(false);
-  const [lyrics, setLyrics] = useState<LyricLine[]>([]);
+  const [lyricsState, setLyricsState] = useState<{ trackId: string | null; lines: LyricLine[] }>({
+    trackId: null,
+    lines: [],
+  });
+  const [slideDirHint, setSlideDirHint] = useState<{ dir: 1 | -1; at: number }>({ dir: 1, at: 0 });
 
   const [playback, setPlayback] = useState<PlaybackState>({
     currentTrackId: null,
@@ -561,7 +565,12 @@ export function useZeotropeStore() {
         });
       }
       if (zoetropeOpen) {
-        void backend.getLyrics(tr.path).then((lines) => setLyrics(lines ?? []));
+        setLyricsState({ trackId, lines: [] });
+        void backend.getLyrics(tr.path).then((lines) => {
+          setLyricsState((prev) => (prev.trackId === trackId ? { trackId, lines: lines ?? [] } : prev));
+        });
+      } else {
+        setLyricsState({ trackId: null, lines: [] });
       }
     },
     [tracks, playback.volume, playback.muted, settings.waveformEnabled, zoetropeOpen],
@@ -605,6 +614,7 @@ export function useZeotropeStore() {
     (dir: 1 | -1) => {
       const ids = activePlaylist.trackIds;
       if (ids.length === 0) return;
+      setSlideDirHint({ dir, at: Date.now() });
       if (playback.mode === "shuffle" && ids.length > 1) {
         const curIdx = playback.currentTrackId ? ids.indexOf(playback.currentTrackId) : -1;
         let rand = Math.floor(Math.random() * ids.length);
@@ -652,11 +662,22 @@ export function useZeotropeStore() {
     });
   }, []);
 
-  // Load lyrics lazily when opening Zoetrope
+  // Load lyrics lazily when opening Zoetrope or switching tracks while open
   useEffect(() => {
     if (!zoetropeOpen || !currentTrack) return;
-    void backend.getLyrics(currentTrack.path).then((lines) => setLyrics(lines ?? []));
-  }, [zoetropeOpen, currentTrack]);
+    if (lyricsState.trackId === currentTrack.id) return;
+    const tid = currentTrack.id;
+    let cancelled = false;
+    setLyricsState({ trackId: tid, lines: [] });
+    void backend.getLyrics(currentTrack.path).then((lines) => {
+      if (!cancelled) {
+        setLyricsState((prev) => (prev.trackId === tid ? { trackId: tid, lines: lines ?? [] } : prev));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [zoetropeOpen, currentTrack, lyricsState.trackId]);
 
   // Re-hydrate asset URLs for persisted tracks & background image after restart
   useEffect(() => {
@@ -752,6 +773,7 @@ export function useZeotropeStore() {
           }
           const nextTr = trMap[nextId];
           if (nextTr) {
+            setSlideDirHint({ dir: 1, at: Date.now() });
             setPlayback((p) => ({
               ...p,
               currentTrackId: nextId,
@@ -796,7 +818,9 @@ export function useZeotropeStore() {
     singlesExpanded,
     searchQuery,
     zoetropeOpen,
-    lyrics,
+    lyrics: lyricsState.trackId === currentTrack?.id ? lyricsState.lines : [],
+    lyricsTrackId: lyricsState.trackId,
+    slideDirHint,
     playback,
     currentTrack,
     setActivePlaylistId,

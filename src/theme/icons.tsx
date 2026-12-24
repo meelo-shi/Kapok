@@ -217,6 +217,14 @@ export function IconChevronDown({ size = 16 }: IconProps) {
   );
 }
 
+export function IconChevronLeft({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M10 3.5L5.5 8 10 12.5" />
+    </svg>
+  );
+}
+
 export function IconChevronRight({ size = 13 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">

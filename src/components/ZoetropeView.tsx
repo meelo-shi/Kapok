@@ -1,9 +1,157 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { winStartDragging } from "../lib/tauri";
-import { t } from "../theme/i18n";
-import { IconChevronDown, IconDiscPlaceholder } from "../theme/icons";
+import { t, type Lang } from "../theme/i18n";
+import { IconChevronDown, IconChevronLeft, IconChevronRight, IconDiscPlaceholder } from "../theme/icons";
+import type { LyricLine, Track } from "../types/player";
 import type { ZeotropeStore } from "../state/useStore";
 import { WindowControls } from "./WindowControls";
+
+interface ZoetropeFrameData {
+  key: string;
+  track: Track | null;
+  lyrics: LyricLine[];
+}
+
+interface SlideTransitionState {
+  outgoing: ZoetropeFrameData;
+  incoming: ZoetropeFrameData;
+  dir: 1 | -1;
+  progress: number; // 0 -> 1
+}
+
+const SLIDE_DURATION_MS = 420;
+const CLOSE_UNMOUNT_MS = 260;
+const FILM_GAP_PX = 24;
+
+function easeOutCubic(p: number): number {
+  const c = Math.max(0, Math.min(1, p));
+  return 1 - Math.pow(1 - c, 3);
+}
+
+interface FramePaneProps {
+  frame: ZoetropeFrameData;
+  isCurrent: boolean;
+  lang: Lang;
+  positionSec: number;
+  style?: CSSProperties;
+  onSeek: (sec: number) => void;
+  onCoverWheel?: (e: React.WheelEvent<HTMLDivElement>) => void;
+}
+
+function ZoetropeFramePane({
+  frame,
+  isCurrent,
+  lang,
+  positionSec,
+  style,
+  onSeek,
+  onCoverWheel,
+}: FramePaneProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const activeLineRef = useRef<HTMLButtonElement | null>(null);
+  const manualScrollUntilRef = useRef(0);
+  const lastActiveTsRef = useRef<number | null>(null);
+
+  const activeTimestamp = useMemo(() => {
+    if (!isCurrent) return null;
+    let best: number | null = null;
+    for (const line of frame.lyrics) {
+      if (line.timeSec === null) continue;
+      if (line.timeSec <= positionSec + 0.08) {
+        if (best === null || line.timeSec > best) best = line.timeSec;
+      }
+    }
+    return best;
+  }, [isCurrent, frame.lyrics, positionSec]);
+
+  // Smooth auto-scroll active lyric toward ~36% from top unless user scrolled manually
+  useEffect(() => {
+    if (!isCurrent || activeTimestamp === null) return;
+    if (lastActiveTsRef.current === activeTimestamp) return;
+    lastActiveTsRef.current = activeTimestamp;
+    if (Date.now() < manualScrollUntilRef.current) return;
+    const container = scrollRef.current;
+    const lineEl = activeLineRef.current;
+    if (!container || !lineEl) return;
+    const targetTop = lineEl.offsetTop - container.clientHeight * 0.36;
+    container.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
+  }, [isCurrent, activeTimestamp]);
+
+  const track = frame.track;
+  let assignedActiveRef = false;
+
+  return (
+    <div className="zoetrope-frame" style={style}>
+      {/* Left ~74%: Cover art over soft ambient blurred backdrop */}
+      <div className="zoetrope-art-pane" onWheel={onCoverWheel}>
+        {track?.coverUrl && (
+          <div
+            className="zoetrope-blur-bg"
+            style={{ backgroundImage: `url("${track.coverUrl}")` }}
+          />
+        )}
+        <div className="zoetrope-cover-frame">
+          {track?.coverUrl ? (
+            <img src={track.coverUrl} alt={track.title} />
+          ) : (
+            <IconDiscPlaceholder size={96} />
+          )}
+        </div>
+        <div className="zoetrope-art-edge-fade" />
+      </div>
+
+      {/* Right ~26%: Synced lyrics */}
+      <div className="zoetrope-lyrics-pane">
+        <div className="zoetrope-meta-head">
+          <h2 className="zoetrope-title">{track?.title ?? t(lang, "idleTitle")}</h2>
+          {track && (
+            <p className="zoetrope-sub">
+              {[track.artist, track.album].filter(Boolean).join(" · ")}
+            </p>
+          )}
+        </div>
+
+        <div
+          ref={scrollRef}
+          className="zoetrope-lyrics-scroll scroll-area"
+          onWheel={() => {
+            manualScrollUntilRef.current = Date.now() + 3500;
+          }}
+          onPointerDown={() => {
+            manualScrollUntilRef.current = Date.now() + 3500;
+          }}
+        >
+          {frame.lyrics.length === 0 ? (
+            <span style={{ fontSize: 13, color: "var(--text-muted)" }}>{t(lang, "noLyrics")}</span>
+          ) : (
+            frame.lyrics.map((line, idx) => {
+              const isActive =
+                isCurrent &&
+                line.timeSec !== null &&
+                activeTimestamp !== null &&
+                Math.abs(line.timeSec - activeTimestamp) < 0.01;
+              const attachRef = isActive && !assignedActiveRef;
+              if (attachRef) assignedActiveRef = true;
+              return (
+                <button
+                  key={`${frame.key}_${idx}_${line.timeSec ?? "p"}`}
+                  ref={attachRef ? activeLineRef : undefined}
+                  type="button"
+                  className={`lyric-line${isActive ? " active" : ""}`}
+                  onClick={() => {
+                    if (isCurrent && line.timeSec !== null) onSeek(line.timeSec);
+                  }}
+                >
+                  {line.text || " "}
+                </button>
+              );
+            })
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 interface ZoetropeViewProps {
   store: ZeotropeStore;
@@ -12,25 +160,135 @@ interface ZoetropeViewProps {
 }
 
 export function ZoetropeView({ store, settingsOpen, onToggleSettings }: ZoetropeViewProps) {
-  const { currentTrack, lyrics, playback, settings } = store;
+  const { currentTrack, lyrics, playback, settings, zoetropeOpen, slideDirHint, activePlaylist } = store;
   const lang = settings.lang;
 
-  // Compute active lyric timestamp so simultaneous bilingual lines highlight together
-  const activeTimestamp = useMemo(() => {
-    let best: number | null = null;
-    for (const line of lyrics) {
-      if (line.timeSec === null) continue;
-      if (line.timeSec <= playback.positionSec + 0.08) {
-        if (best === null || line.timeSec > best) best = line.timeSec;
-      }
-    }
-    return best;
-  }, [lyrics, playback.positionSec]);
+  const [mounted, setMounted] = useState(zoetropeOpen);
+  const [visible, setVisible] = useState(false);
+  const [hoverArt, setHoverArt] = useState(false);
+  const [slide, setSlide] = useState<SlideTransitionState | null>(null);
 
-  if (!store.zoetropeOpen) return null;
+  const stageRef = useRef<HTMLDivElement>(null);
+  const lastFrameRef = useRef<ZoetropeFrameData>({
+    key: currentTrack?.id ?? "__idle__",
+    track: currentTrack,
+    lyrics,
+  });
+  const slideRafRef = useRef<number>(0);
+  const wheelCooldownRef = useRef(0);
+
+  // Smooth open/close mount lifecycle (240ms slide-up + fade)
+  useEffect(() => {
+    if (zoetropeOpen) {
+      setMounted(true);
+      let raf2 = 0;
+      const raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(() => setVisible(true));
+      });
+      return () => {
+        cancelAnimationFrame(raf1);
+        if (raf2) cancelAnimationFrame(raf2);
+      };
+    }
+    setVisible(false);
+    const timer = window.setTimeout(() => {
+      setMounted(false);
+      setSlide(null);
+    }, CLOSE_UNMOUNT_MS);
+    return () => window.clearTimeout(timer);
+  }, [zoetropeOpen]);
+
+  // Keep current frame lyrics fresh without restarting the slide animation
+  useEffect(() => {
+    const curKey = currentTrack?.id ?? "__idle__";
+    if (lastFrameRef.current.key === curKey) {
+      lastFrameRef.current = { key: curKey, track: currentTrack, lyrics };
+      setSlide((prev) =>
+        prev && prev.incoming.key === curKey
+          ? { ...prev, incoming: { key: curKey, track: currentTrack, lyrics } }
+          : prev,
+      );
+    }
+  }, [currentTrack, lyrics]);
+
+  // Trigger horizontal film-strip slide when track changes while Zoetrope is open
+  useEffect(() => {
+    const nextKey = currentTrack?.id ?? "__idle__";
+    const prevFrame = lastFrameRef.current;
+    if (prevFrame.key === nextKey) return;
+
+    const nextFrame: ZoetropeFrameData = {
+      key: nextKey,
+      track: currentTrack,
+      lyrics,
+    };
+
+    if (!zoetropeOpen || !mounted || !currentTrack || !prevFrame.track) {
+      lastFrameRef.current = nextFrame;
+      setSlide(null);
+      return;
+    }
+
+    const hintValid = Date.now() - slideDirHint.at < 1400;
+    const dir: 1 | -1 = hintValid ? slideDirHint.dir : 1;
+
+    if (slideRafRef.current) cancelAnimationFrame(slideRafRef.current);
+    lastFrameRef.current = nextFrame;
+
+    const start = performance.now();
+    setSlide({ outgoing: prevFrame, incoming: nextFrame, dir, progress: 0 });
+
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / SLIDE_DURATION_MS);
+      if (p < 1) {
+        setSlide((cur) => (cur ? { ...cur, progress: p } : null));
+        slideRafRef.current = requestAnimationFrame(tick);
+      } else {
+        setSlide(null);
+        slideRafRef.current = 0;
+      }
+    };
+    slideRafRef.current = requestAnimationFrame(tick);
+  }, [currentTrack?.id, zoetropeOpen, mounted]);
+
+  useEffect(() => {
+    return () => {
+      if (slideRafRef.current) cancelAnimationFrame(slideRafRef.current);
+    };
+  }, []);
+
+  if (!mounted) return null;
+
+  const canNavigate = activePlaylist.trackIds.length > 1;
+  const stageW = stageRef.current?.clientWidth || window.innerWidth;
+  const spanPx = stageW + FILM_GAP_PX;
+
+  const handleCoverWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (!canNavigate) return;
+    const now = Date.now();
+    if (now < wheelCooldownRef.current || Math.abs(e.deltaY) < 12) return;
+    wheelCooldownRef.current = now + 450;
+    store.stepTrack(e.deltaY > 0 ? 1 : -1);
+  };
+
+  const currentFrameData: ZoetropeFrameData = {
+    key: currentTrack?.id ?? "__idle__",
+    track: currentTrack,
+    lyrics,
+  };
+
+  const eased = slide ? easeOutCubic(slide.progress) : 1;
+  const shiftPx = slide ? eased * spanPx * slide.dir : 0;
 
   return (
-    <div className="zoetrope-overlay">
+    <div
+      className={`zoetrope-overlay ${visible ? "open" : "closed"}`}
+      onMouseMove={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        setHoverArt(e.clientX - rect.left < rect.width * 0.74);
+      }}
+      onMouseLeave={() => setHoverArt(false)}
+    >
       <div
         className="zoetrope-topbar"
         onMouseDown={(e) => {
@@ -55,60 +313,58 @@ export function ZoetropeView({ store, settingsOpen, onToggleSettings }: Zoetrope
         />
       </div>
 
-      <div className="zoetrope-body">
-        {/* Left ~74%: Large cover art over soft blurred backdrop */}
-        <div className="zoetrope-art-pane">
-          {currentTrack?.coverUrl && (
-            <div
-              className="zoetrope-blur-bg"
-              style={{ backgroundImage: `url(${currentTrack.coverUrl})` }}
+      <div ref={stageRef} className="zoetrope-stage">
+        {slide ? (
+          <>
+            <ZoetropeFramePane
+              frame={slide.outgoing}
+              isCurrent={false}
+              lang={lang}
+              positionSec={playback.positionSec}
+              style={{ transform: `translate3d(${-shiftPx}px, 0, 0)` }}
+              onSeek={store.seekTo}
             />
-          )}
-          <div className="zoetrope-cover-frame">
-            {currentTrack?.coverUrl ? (
-              <img src={currentTrack.coverUrl} alt={currentTrack.title} />
-            ) : (
-              <IconDiscPlaceholder size={96} />
-            )}
-          </div>
-        </div>
+            <ZoetropeFramePane
+              frame={slide.incoming}
+              isCurrent
+              lang={lang}
+              positionSec={playback.positionSec}
+              style={{ transform: `translate3d(${slide.dir * spanPx - shiftPx}px, 0, 0)` }}
+              onSeek={store.seekTo}
+              onCoverWheel={handleCoverWheel}
+            />
+          </>
+        ) : (
+          <ZoetropeFramePane
+            frame={currentFrameData}
+            isCurrent
+            lang={lang}
+            positionSec={playback.positionSec}
+            onSeek={store.seekTo}
+            onCoverWheel={handleCoverWheel}
+          />
+        )}
 
-        {/* Right ~26%: Synced lyrics */}
-        <div className="zoetrope-lyrics-pane">
-          <div className="zoetrope-meta-head">
-            <h2 className="zoetrope-title">{currentTrack?.title ?? t(lang, "idleTitle")}</h2>
-            {currentTrack && (
-              <p className="zoetrope-sub">
-                {[currentTrack.artist, currentTrack.album].filter(Boolean).join(" · ")}
-              </p>
-            )}
-          </div>
-
-          <div className="zoetrope-lyrics-scroll scroll-area">
-            {lyrics.length === 0 ? (
-              <span style={{ fontSize: 13, color: "var(--text-muted)" }}>{t(lang, "noLyrics")}</span>
-            ) : (
-              lyrics.map((line, idx) => {
-                const isActive =
-                  line.timeSec !== null &&
-                  activeTimestamp !== null &&
-                  Math.abs(line.timeSec - activeTimestamp) < 0.01;
-                return (
-                  <button
-                    key={`${idx}_${line.timeSec ?? "p"}`}
-                    type="button"
-                    className={`lyric-line${isActive ? " active" : ""}`}
-                    onClick={() => {
-                      if (line.timeSec !== null) store.seekTo(line.timeSec);
-                    }}
-                  >
-                    {line.text || " "}
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
+        {canNavigate && (
+          <>
+            <button
+              type="button"
+              className={`zoetrope-nav-arrow prev${hoverArt ? " visible" : ""}`}
+              title={t(lang, "tipPrev")}
+              onClick={() => store.stepTrack(-1)}
+            >
+              <IconChevronLeft size={18} />
+            </button>
+            <button
+              type="button"
+              className={`zoetrope-nav-arrow next${hoverArt ? " visible" : ""}`}
+              title={t(lang, "tipNext")}
+              onClick={() => store.stepTrack(1)}
+            >
+              <IconChevronRight size={18} />
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

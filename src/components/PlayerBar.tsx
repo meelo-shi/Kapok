@@ -1,5 +1,4 @@
 import { useRef } from "react";
-import { buildAudioSpec } from "../lib/format";
 import { t } from "../theme/i18n";
 import {
   IconDiscPlaceholder,
@@ -129,9 +128,8 @@ export function PlayerBar({ store }: PlayerBarProps) {
           </button>
         </div>
 
-        {/* Right: Audio Spec + Mute + Persistent Horizontal Volume Slider */}
+        {/* Right: Mute + Persistent Horizontal Volume Slider */}
         <div className="player-right">
-          {currentTrack && <span className="player-spec">{buildAudioSpec(currentTrack)}</span>}
           <button
             type="button"
             className="icon-btn"
