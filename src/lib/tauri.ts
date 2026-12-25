@@ -1,3 +1,10 @@
+/**
+ * @file Safe Tauri v2 bridge wrapping window controls, native file/folder/image dialogs,
+ * `asset://` URL conversion, event subscriptions, and typed backend IPC commands.
+ *
+ * All helpers degrade gracefully to no-ops / `null` when running in a plain browser preview
+ * outside Tauri.
+ */
 import type { LyricLine, Track } from "../types/player";
 
 export interface FolderTreeDto {
@@ -127,6 +134,7 @@ export async function listenEvent<T>(name: string, handler: (payload: T) => void
   return listen<T>(name, (event) => handler(event.payload));
 }
 
+/** Typed façade over Rust `#[tauri::command]` handlers defined in `src-tauri/src/lib.rs`. */
 export const backend = {
   playerStatus: () => invokeSafe<PlayerStatus>("player_status"),
   scanPaths: (paths: string[]) =>

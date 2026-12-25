@@ -1,5 +1,10 @@
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
-import { isTauri, winStartDragging } from "./lib/tauri";
+/**
+ * @file Root application shell composing the custom frameless titlebar, sidebar library,
+ * playlist workspace, Zoetrope detail overlay, bottom player bar, and global shortcut / drag-drop
+ * listeners.
+ */
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { isTauri, winStartDragging, winToggleMaximize } from "./lib/tauri";
 import { t } from "./theme/i18n";
 import { IconSidebarToggle } from "./theme/icons";
 import type { ContextMenuEntry } from "./types/player";
@@ -38,41 +43,60 @@ export function App() {
     setSettingsAnchor((prev) => (prev ? null : anchor));
   }, []);
 
-  // Keyboard shortcuts (Space, Esc)
+  const storeRef = useRef(store);
+  storeRef.current = store;
+  const popupOpenRef = useRef(false);
+  popupOpenRef.current = !!settingsAnchor || !!ctxMenu;
+
+  // Keyboard shortcuts (Space, Esc, ArrowLeft/Right in Zoetrope) — registered once
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const s = storeRef.current;
       const target = e.target as HTMLElement | null;
-      const inInput = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA");
-      if (e.key === "Escape" && store.zoetropeOpen) {
-        store.setZoetropeOpen(false);
+      const inEditable =
+        !!target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      if (e.key === "Escape" && !popupOpenRef.current && s.zoetropeOpen) {
+        s.setZoetropeOpen(false);
         return;
       }
-      if (!inInput && store.zoetropeOpen && e.key === "ArrowLeft") {
+      if (!inEditable && s.zoetropeOpen && e.key === "ArrowLeft") {
         e.preventDefault();
-        store.stepTrack(-1);
+        s.stepTrack(-1);
         return;
       }
-      if (!inInput && store.zoetropeOpen && e.key === "ArrowRight") {
+      if (!inEditable && s.zoetropeOpen && e.key === "ArrowRight") {
         e.preventDefault();
-        store.stepTrack(1);
+        s.stepTrack(1);
         return;
       }
-      if (!inInput && e.code === "Space") {
-        e.preventDefault();
-        store.togglePlayPause();
+      if (!inEditable && e.code === "Space") {
+        const inInteractive =
+          !!target &&
+          (target.tagName === "BUTTON" ||
+            target.tagName === "A" ||
+            !!target.closest("button, a, [role='button'], [role='tab'], [role='slider']"));
+        if (!inInteractive) {
+          e.preventDefault();
+          s.togglePlayPause();
+        }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [store]);
+  }, []);
 
-  // Tauri native drag-and-drop audio files/folders listener
+  // Tauri native drag-and-drop audio files/folders listener — registered once with disposal guard
   useEffect(() => {
     if (!isTauri()) return;
+    let disposed = false;
     let unlisten: (() => void) | undefined;
     void (async () => {
       const { getCurrentWebview } = await import("@tauri-apps/api/webview");
-      unlisten = await getCurrentWebview().onDragDropEvent((event) => {
+      const fn = await getCurrentWebview().onDragDropEvent((event) => {
         if (event.payload.type === "over" || event.payload.type === "enter") {
           setDragOver(true);
         } else if (event.payload.type === "leave") {
@@ -80,12 +104,20 @@ export function App() {
         } else if (event.payload.type === "drop") {
           setDragOver(false);
           const paths = event.payload.paths;
-          if (paths.length > 0) void store.ingestPaths(paths, false);
+          if (paths.length > 0) void storeRef.current.ingestPaths(paths, false);
         }
       });
+      if (disposed) {
+        fn();
+      } else {
+        unlisten = fn;
+      }
     })();
-    return () => unlisten?.();
-  }, [store]);
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
 
   const hasBgImage = !!settings.bgImageUrl && settings.bgOpacity > 0;
   const paneAlpha = hasBgImage ? Math.max(0.55, 1 - settings.bgOpacity / 100) : 1;
@@ -126,6 +158,11 @@ export function App() {
               onMouseDown={(e) => {
                 if (e.button === 0 && !(e.target as HTMLElement).closest("button, input, [role='tab']")) {
                   void winStartDragging();
+                }
+              }}
+              onDoubleClick={(e) => {
+                if (!(e.target as HTMLElement).closest("button, input, [role='tab']")) {
+                  void winToggleMaximize();
                 }
               }}
             >

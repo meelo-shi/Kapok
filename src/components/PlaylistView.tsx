@@ -1,3 +1,7 @@
+/**
+ * @file Main playlist track list with customizable row width/height, dynamic audio tag pills,
+ * context menus, and pointer-driven drag-to-reorder with edge auto-scroll and UI-scale support.
+ */
 import { useEffect, useRef, useState } from "react";
 import { buildTrackTags, formatTime } from "../lib/format";
 import { t } from "../theme/i18n";
@@ -34,10 +38,14 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
   const dragCandidateRef = useRef<{ idx: number; startY: number; active: boolean; track: Track } | null>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+  const suppressNextClickRef = useRef(false);
   const autoScrollRef = useRef<number | null>(null);
   const autoDirRef = useRef(0);
 
   const [drag, setDrag] = useState<DragState | null>(null);
+
+  rowRefs.current.length = activePlaylist.trackIds.length;
 
   const coverSize = settings.rowHeight === "short" ? 38 : settings.rowHeight === "tall" ? 62 : 50;
   const coverRadius = settings.rowHeight === "short" ? 5 : settings.rowHeight === "tall" ? 8 : 7;
@@ -50,11 +58,18 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
     }
   };
 
-  useEffect(() => () => stopAutoScroll(), []);
+  useEffect(() => {
+    return () => {
+      stopAutoScroll();
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
+    };
+  }, []);
 
   const computeInsertPos = (clientY: number) => {
     const len = activePlaylist.trackIds.length;
     if (len === 0) return { insertIdx: 0, lineTop: 0, lineLeft: 0, lineWidth: 0 };
+    const scale = settings.uiScale || 1;
     let insertIdx = len;
     let lineTop = 0;
     let lineLeft = 0;
@@ -64,15 +79,16 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
       const el = rowRefs.current[i];
       if (!el) continue;
       const r = el.getBoundingClientRect();
-      lineLeft = r.left + 8;
-      lineWidth = r.width - 16;
+      // Convert viewport coordinates into .app-scale-root's unscaled CSS coordinate space
+      lineLeft = (r.left + 8) / scale;
+      lineWidth = (r.width - 16) / scale;
       const mid = r.top + r.height / 2;
       if (clientY < mid) {
         insertIdx = i;
-        lineTop = r.top;
+        lineTop = r.top / scale;
         return { insertIdx, lineTop, lineLeft, lineWidth };
       }
-      lineTop = r.bottom;
+      lineTop = r.bottom / scale;
     }
     return { insertIdx, lineTop, lineLeft, lineWidth };
   };
@@ -80,27 +96,41 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
   const handleRowPointerDown = (e: React.PointerEvent<HTMLDivElement>, idx: number, tr: Track) => {
     if (e.button !== 0) return;
     if ((e.target as HTMLElement).closest("button")) return;
+    dragCleanupRef.current?.();
+    suppressNextClickRef.current = false;
     dragCandidateRef.current = { idx, startY: e.clientY, active: false, track: tr };
+    const scale = settings.uiScale || 1;
+    let lastClientX = e.clientX;
+    let lastClientY = e.clientY;
 
-    const onMove = (ev: PointerEvent) => {
+    const updateDragOverlay = () => {
       const cand = dragCandidateRef.current;
-      if (!cand) return;
-      if (!cand.active && Math.abs(ev.clientY - cand.startY) >= 5) {
-        cand.active = true;
-      }
-      if (!cand.active) return;
-
-      const { insertIdx, lineTop, lineLeft, lineWidth } = computeInsertPos(ev.clientY);
+      if (!cand?.active) return;
+      const { insertIdx, lineTop, lineLeft, lineWidth } = computeInsertPos(lastClientY);
       setDrag({
         fromIdx: cand.idx,
         insertIdx,
-        clientX: ev.clientX,
-        clientY: ev.clientY,
+        clientX: lastClientX / scale,
+        clientY: lastClientY / scale,
         lineTop,
         lineLeft,
         lineWidth,
         track: cand.track,
       });
+    };
+
+    const onMove = (ev: PointerEvent) => {
+      const cand = dragCandidateRef.current;
+      if (!cand) return;
+      lastClientX = ev.clientX;
+      lastClientY = ev.clientY;
+      if (!cand.active && Math.abs(ev.clientY - cand.startY) >= 5) {
+        cand.active = true;
+        suppressNextClickRef.current = true;
+      }
+      if (!cand.active) return;
+
+      updateDragOverlay();
 
       const box = containerRef.current?.getBoundingClientRect();
       if (box) {
@@ -113,6 +143,7 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
           autoScrollRef.current = window.setInterval(() => {
             if (containerRef.current && autoDirRef.current !== 0) {
               containerRef.current.scrollTop += autoDirRef.current * 8;
+              updateDragOverlay();
             }
           }, 16);
         } else if (autoDirRef.current === 0) {
@@ -121,10 +152,16 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
       }
     };
 
-    const onUp = (ev: PointerEvent) => {
+    const cleanup = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      dragCleanupRef.current = null;
       stopAutoScroll();
+    };
+
+    const onUp = (ev: PointerEvent) => {
+      cleanup();
       const cand = dragCandidateRef.current;
       dragCandidateRef.current = null;
       if (cand?.active) {
@@ -134,8 +171,16 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
       setDrag(null);
     };
 
+    const onCancel = () => {
+      cleanup();
+      dragCandidateRef.current = null;
+      setDrag(null);
+    };
+
+    dragCleanupRef.current = cleanup;
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
   };
 
   const openBlankMenu = (e: React.MouseEvent) => {
@@ -206,8 +251,11 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
                   drag?.fromIdx === idx ? " dragging-source" : ""
                 }`}
                 onPointerDown={(e) => handleRowPointerDown(e, idx, tr)}
-                onDoubleClick={() => store.playTrack(id, { playlistId: activePlaylist.id, index: idx })}
                 onClick={() => {
+                  if (suppressNextClickRef.current) {
+                    suppressNextClickRef.current = false;
+                    return;
+                  }
                   if (!drag) store.playTrack(id, { playlistId: activePlaylist.id, index: idx });
                 }}
                 onContextMenu={(e) => {

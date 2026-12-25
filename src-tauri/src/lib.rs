@@ -1,3 +1,9 @@
+//! Tauri application bootstrap and IPC command layer for Kapok.
+//!
+//! Owns shared `AppState` (`libmpv` player handle + app cache directory) and dispatches all
+//! blocking I/O and audio FFI commands onto Tokio's blocking thread pool so the WebView UI thread
+//! never stalls.
+
 mod library;
 mod player;
 mod waveform;
@@ -7,8 +13,10 @@ use player::{MpvPlayer, PlayerStatus};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::UNIX_EPOCH;
 use tauri::{Manager, State};
 
+/// Shared state managed by Tauri across all IPC commands.
 struct AppState {
     player: Arc<MpvPlayer>,
     cache_dir: PathBuf,
@@ -19,24 +27,43 @@ fn player_status(state: State<'_, AppState>) -> PlayerStatus {
     state.player.status()
 }
 
-#[tauri::command]
-fn player_load(state: State<'_, AppState>, path: String) -> Result<(), String> {
-    state.player.load(&path)
+/// Offloads a blocking [`MpvPlayer`] operation onto the async runtime's blocking pool.
+async fn run_player_op<F>(
+    state: &State<'_, AppState>,
+    op_name: &'static str,
+    op: F,
+) -> Result<(), String>
+where
+    F: FnOnce(&MpvPlayer) -> Result<(), String> + Send + 'static,
+{
+    let player = Arc::clone(&state.player);
+    tauri::async_runtime::spawn_blocking(move || op(&player))
+        .await
+        .map_err(|e| format!("{op_name} join error: {e}"))?
 }
 
 #[tauri::command]
-fn player_set_paused(state: State<'_, AppState>, paused: bool) -> Result<(), String> {
-    state.player.set_paused(paused)
+async fn player_load(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    run_player_op(&state, "player_load", move |p| p.load(&path)).await
 }
 
 #[tauri::command]
-fn player_seek(state: State<'_, AppState>, position_sec: f64) -> Result<(), String> {
-    state.player.seek(position_sec)
+async fn player_set_paused(state: State<'_, AppState>, paused: bool) -> Result<(), String> {
+    run_player_op(&state, "player_set_paused", move |p| p.set_paused(paused)).await
 }
 
 #[tauri::command]
-fn player_set_volume(state: State<'_, AppState>, volume_db: f64, muted: bool) -> Result<(), String> {
-    state.player.set_volume(volume_db, muted)
+async fn player_seek(state: State<'_, AppState>, position_sec: f64) -> Result<(), String> {
+    run_player_op(&state, "player_seek", move |p| p.seek(position_sec)).await
+}
+
+#[tauri::command]
+async fn player_set_volume(
+    state: State<'_, AppState>,
+    volume_db: f64,
+    muted: bool,
+) -> Result<(), String> {
+    run_player_op(&state, "player_set_volume", move |p| p.set_volume(volume_db, muted)).await
 }
 
 #[tauri::command]
@@ -62,6 +89,8 @@ async fn get_track_lyrics(path: String) -> Result<Vec<LyricLine>, String> {
         .map_err(|e| format!("lyrics join error: {e}"))
 }
 
+/// Copies a user-selected background image into the app cache directory using a
+/// `(path, size, mtime)` content key, reusing an existing downscaled `_1920.jpg` when present.
 #[tauri::command]
 async fn prepare_background_image(state: State<'_, AppState>, path: String) -> Result<String, String> {
     let cache_dir = state.cache_dir.clone();
@@ -78,8 +107,14 @@ async fn prepare_background_image(state: State<'_, AppState>, path: String) -> R
             .filter(|s| matches!(s.as_str(), "jpg" | "jpeg" | "png" | "webp"))
             .unwrap_or_else(|| "jpg".to_string());
 
+        let mtime = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
         let mut hasher = Sha256::new();
-        hasher.update(format!("{}|{}", src.to_string_lossy(), meta.len()).as_bytes());
+        hasher.update(format!("{}|{}|{}", src.to_string_lossy(), meta.len(), mtime).as_bytes());
         let key = format!("{:x}", hasher.finalize())[..20].to_string();
         let bg_dir = cache_dir.join("backgrounds");
         std::fs::create_dir_all(&bg_dir).map_err(|e| e.to_string())?;
@@ -99,6 +134,43 @@ async fn prepare_background_image(state: State<'_, AppState>, path: String) -> R
     .map_err(|e| format!("background join error: {e}"))?
 }
 
+/// Validates that the background filename stem is a safe ASCII cache key (no path traversal).
+fn sanitize_bg_key(source_path: &Path) -> Result<String, String> {
+    let stem = source_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| "Invalid background source filename".to_string())?;
+    let base_key = stem.strip_suffix("_1920").unwrap_or(stem);
+    if base_key.is_empty()
+        || base_key.len() > 64
+        || !base_key
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        return Err("Invalid background cache key".to_string());
+    }
+    Ok(base_key.to_string())
+}
+
+/// Canonicalizes `target` and deletes it only if it resolves strictly inside `allowed_dir`
+/// and is distinct from `keep`.
+fn safe_remove_inside_dir(target: &Path, allowed_dir: &Path, keep: &Path) {
+    let Ok(canon_dir) = std::fs::canonicalize(allowed_dir) else {
+        return;
+    };
+    let Ok(canon_target) = std::fs::canonicalize(target) else {
+        return;
+    };
+    let Ok(canon_keep) = std::fs::canonicalize(keep) else {
+        return;
+    };
+    if canon_target != canon_keep && canon_target.starts_with(&canon_dir) && canon_target.is_file() {
+        let _ = std::fs::remove_file(&canon_target);
+    }
+}
+
+/// Saves a frontend-downscaled 1920px JPEG background into the cache directory and safely removes
+/// the temporary unresized copy inside `cache_dir/backgrounds`.
 #[tauri::command]
 async fn save_background_data(
     state: State<'_, AppState>,
@@ -108,24 +180,19 @@ async fn save_background_data(
     let cache_dir = state.cache_dir.clone();
     tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
         let src = Path::new(&source_path);
-        let stem = src
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("bg");
-        let base_key = stem.strip_suffix("_1920").unwrap_or(stem);
+        let base_key = sanitize_bg_key(src)?;
         let bg_dir = cache_dir.join("backgrounds");
         std::fs::create_dir_all(&bg_dir).map_err(|e| e.to_string())?;
         let out_jpg = bg_dir.join(format!("{base_key}_1920.jpg"));
         std::fs::write(&out_jpg, bytes).map_err(|e| format!("Failed to write resized bg: {e}"))?;
-        if src != out_jpg && src.starts_with(&bg_dir) {
-            let _ = std::fs::remove_file(src);
-        }
+        safe_remove_inside_dir(src, &bg_dir, &out_jpg);
         Ok(out_jpg.to_string_lossy().into_owned())
     })
     .await
     .map_err(|e| format!("save_background join error: {e}"))?
 }
 
+/// Configures Tauri plugins, initializes the audio backend, and runs the desktop event loop.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -154,4 +221,49 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Kapok");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitize_bg_key_accepts_valid_hash_and_rejects_traversal() {
+        assert_eq!(
+            sanitize_bg_key(Path::new("/tmp/backgrounds/abcdef0123456789abcd.png")).unwrap(),
+            "abcdef0123456789abcd"
+        );
+        assert_eq!(
+            sanitize_bg_key(Path::new("abcdef0123456789abcd_1920.jpg")).unwrap(),
+            "abcdef0123456789abcd"
+        );
+        assert!(sanitize_bg_key(Path::new("..")).is_err());
+        assert!(sanitize_bg_key(Path::new("foo bar.png")).is_err());
+        assert!(sanitize_bg_key(Path::new("a.b.png")).is_err());
+    }
+
+    #[test]
+    fn safe_remove_blocks_parent_traversal() {
+        let root = std::env::temp_dir().join(format!("kapok_bg_test_{}", std::process::id()));
+        let bg_dir = root.join("backgrounds");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&bg_dir).unwrap();
+
+        let victim = root.join("victim.txt");
+        let kept = bg_dir.join("abc_1920.jpg");
+        let inside = bg_dir.join("abc.png");
+        std::fs::write(&victim, b"do not delete").unwrap();
+        std::fs::write(&kept, b"jpg").unwrap();
+        std::fs::write(&inside, b"png").unwrap();
+
+        let traversal = bg_dir.join("..").join("victim.txt");
+        safe_remove_inside_dir(&traversal, &bg_dir, &kept);
+        assert!(victim.exists(), "file outside bg_dir must not be deleted");
+
+        safe_remove_inside_dir(&inside, &bg_dir, &kept);
+        assert!(!inside.exists(), "stale file inside bg_dir should be deleted");
+        assert!(kept.exists(), "output file must be kept");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

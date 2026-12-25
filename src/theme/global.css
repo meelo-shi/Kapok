@@ -1,3 +1,7 @@
+/**
+ * Global layout, theme transition, component, and overlay styles for Kapok.
+ * Consumes design tokens defined in `tokens.css` and supports CSS `--ui-scale` scaling.
+ */
 *,
 *::before,
 *::after {

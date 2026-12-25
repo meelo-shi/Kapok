@@ -1,3 +1,7 @@
+/**
+ * @file Topbar playlist tab strip supporting creation, inline double-click renaming, duplicate
+ * removal via context menu, and debounced close protection.
+ */
 import { useEffect, useRef, useState } from "react";
 import { t } from "../theme/i18n";
 import { IconClose, IconPlus } from "../theme/icons";
@@ -54,6 +58,12 @@ export function PlaylistTabs({ store, onContextMenu }: PlaylistTabsProps) {
             aria-selected={isActive}
             className={`pl-tab${isActive ? " active" : ""}`}
             onClick={() => store.setActivePlaylistId(pl.id)}
+            onKeyDown={(e) => {
+              if (!isEditing && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault();
+                store.setActivePlaylistId(pl.id);
+              }
+            }}
             onDoubleClick={() => beginRename(pl.id, pl.name)}
             onContextMenu={(e) => {
               e.preventDefault();

@@ -1,5 +1,9 @@
+/**
+ * @file Full-body "Zoetrope" (走马灯) detail overlay pairing ambient-blurred cover art with
+ * auto-scrolling synced lyrics, cover-wheel navigation, and film-strip horizontal track slides.
+ */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { winStartDragging } from "../lib/tauri";
+import { winStartDragging, winToggleMaximize } from "../lib/tauri";
 import { t, type Lang } from "../theme/i18n";
 import { IconChevronDown, IconChevronLeft, IconChevronRight, IconDiscPlaceholder } from "../theme/icons";
 import type { LyricLine, Track } from "../types/player";
@@ -51,6 +55,10 @@ function ZoetropeFramePane({
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
   const manualScrollUntilRef = useRef(0);
   const lastActiveTsRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    lastActiveTsRef.current = null;
+  }, [frame.key]);
 
   const activeTimestamp = useMemo(() => {
     if (!isCurrent) return null;
@@ -162,7 +170,16 @@ interface ZoetropeViewProps {
 }
 
 export function ZoetropeView({ store, settingsOpen, onToggleSettings }: ZoetropeViewProps) {
-  const { currentTrack, lyrics, playback, settings, zoetropeOpen, slideDirHint, activePlaylist } = store;
+  const {
+    currentTrack,
+    lyrics,
+    playback,
+    settings,
+    zoetropeOpen,
+    slideDirHint,
+    activePlaylist,
+    playlists,
+  } = store;
   const lang = settings.lang;
 
   const [mounted, setMounted] = useState(zoetropeOpen);
@@ -261,7 +278,10 @@ export function ZoetropeView({ store, settingsOpen, onToggleSettings }: Zoetrope
 
   if (!mounted) return null;
 
-  const canNavigate = activePlaylist.trackIds.length > 1;
+  const playingPlaylist =
+    (playback.currentPlaylistId && playlists.find((p) => p.id === playback.currentPlaylistId)) ||
+    activePlaylist;
+  const canNavigate = playingPlaylist.trackIds.length > 1;
   const stageW = stageRef.current?.clientWidth || window.innerWidth;
   const spanPx = stageW + FILM_GAP_PX;
 
@@ -282,6 +302,30 @@ export function ZoetropeView({ store, settingsOpen, onToggleSettings }: Zoetrope
   const eased = slide ? easeOutCubic(slide.progress) : 1;
   const shiftPx = slide ? eased * spanPx * slide.dir : 0;
 
+  const framesToRender = slide
+    ? [
+        {
+          frame: slide.outgoing,
+          isCurrent: false,
+          style: { transform: `translate3d(${-shiftPx}px, 0, 0)` } as CSSProperties,
+          onWheel: undefined,
+        },
+        {
+          frame: slide.incoming,
+          isCurrent: true,
+          style: { transform: `translate3d(${slide.dir * spanPx - shiftPx}px, 0, 0)` } as CSSProperties,
+          onWheel: handleCoverWheel,
+        },
+      ]
+    : [
+        {
+          frame: currentFrameData,
+          isCurrent: true,
+          style: undefined,
+          onWheel: handleCoverWheel,
+        },
+      ];
+
   return (
     <div
       className={`zoetrope-overlay ${visible ? "open" : "closed"}`}
@@ -296,6 +340,11 @@ export function ZoetropeView({ store, settingsOpen, onToggleSettings }: Zoetrope
         onMouseDown={(e) => {
           if (e.button === 0 && !(e.target as HTMLElement).closest("button")) {
             void winStartDragging();
+          }
+        }}
+        onDoubleClick={(e) => {
+          if (!(e.target as HTMLElement).closest("button")) {
+            void winToggleMaximize();
           }
         }}
       >
@@ -316,36 +365,18 @@ export function ZoetropeView({ store, settingsOpen, onToggleSettings }: Zoetrope
       </div>
 
       <div ref={stageRef} className="zoetrope-stage">
-        {slide ? (
-          <>
-            <ZoetropeFramePane
-              frame={slide.outgoing}
-              isCurrent={false}
-              lang={lang}
-              positionSec={playback.positionSec}
-              style={{ transform: `translate3d(${-shiftPx}px, 0, 0)` }}
-              onSeek={store.seekTo}
-            />
-            <ZoetropeFramePane
-              frame={slide.incoming}
-              isCurrent
-              lang={lang}
-              positionSec={playback.positionSec}
-              style={{ transform: `translate3d(${slide.dir * spanPx - shiftPx}px, 0, 0)` }}
-              onSeek={store.seekTo}
-              onCoverWheel={handleCoverWheel}
-            />
-          </>
-        ) : (
+        {framesToRender.map((item) => (
           <ZoetropeFramePane
-            frame={currentFrameData}
-            isCurrent
+            key={item.frame.key}
+            frame={item.frame}
+            isCurrent={item.isCurrent}
             lang={lang}
             positionSec={playback.positionSec}
+            style={item.style}
             onSeek={store.seekTo}
-            onCoverWheel={handleCoverWheel}
+            onCoverWheel={item.onWheel}
           />
-        )}
+        ))}
 
         {canNavigate && (
           <>

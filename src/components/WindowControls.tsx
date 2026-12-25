@@ -1,3 +1,6 @@
+/**
+ * @file Right-aligned custom titlebar controls (settings popover trigger, minimize, maximize, close).
+ */
 import { winClose, winMinimize, winToggleMaximize } from "../lib/tauri";
 import { t, type Lang } from "../theme/i18n";
 import { IconClose, IconGear, IconWinMax, IconWinMin } from "../theme/icons";

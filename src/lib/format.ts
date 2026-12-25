@@ -1,3 +1,7 @@
+/**
+ * @file Pure display formatters and audio-scale math helpers (duration, codec aliases,
+ * sample rate, file size, track tag pills, and logarithmic volume dB conversion).
+ */
 import { t, type Lang } from "../theme/i18n";
 import type { Track, TrackTagKey } from "../types/player";
 
@@ -92,19 +96,7 @@ export function buildTrackTags(track: Track, enabled: TrackTagKey[], lang: Lang)
   return out;
 }
 
-export function buildAudioSpec(track: Track | null): string {
-  if (!track) return "";
-  const parts: string[] = [];
-  const codec = normalizeCodecAlias(track.codec);
-  if (codec) parts.push(codec);
-  const sr = formatSampleRate(track.sampleRate);
-  if (sr) parts.push(sr);
-  if (track.bits && track.bits > 0) parts.push(`${track.bits}bit`);
-  else if (track.bitrate && track.bitrate > 0) parts.push(`${track.bitrate}kbps`);
-  return parts.join(" · ");
-}
-
-/** Matches Zeotrope ui_player.js 40 dB logarithmic volume curve. */
+/** Maps linear slider position `[0, 1]` onto Kapok's 40 dB logarithmic volume curve (`-100..0` dB). */
 export function linearToDb(lin: number): number {
   if (lin <= 0.001) return -100;
   if (lin >= 1) return 0;

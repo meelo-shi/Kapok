@@ -1612,6 +1612,7 @@ dependencies = [
 name = "kapok"
 version = "0.1.0"
 dependencies = [
+ "encoding_rs",
  "libloading 0.8.9",
  "lofty",
  "serde",
@@ -1621,7 +1622,6 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
- "walkdir",
 ]
 
 [[package]]

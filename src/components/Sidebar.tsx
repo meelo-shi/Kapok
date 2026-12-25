@@ -1,4 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+/**
+ * @file Resizable library sidebar displaying IME-safe search, pinned Favorites, recursive folder
+ * trees, and implicit Singles group, with frameless window dragging on the sidebar header.
+ */
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { winStartDragging, winToggleMaximize } from "../lib/tauri";
 import { formatTrackCount, t } from "../theme/i18n";
 import {
   IconClose,
@@ -30,6 +35,15 @@ function collectFavoritedFolders(list: FolderGroup[], favSet: Set<string>, out: 
   }
 }
 
+function onActivateKey(action: () => void) {
+  return (e: KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      action();
+    }
+  };
+}
+
 interface SidebarProps {
   store: ZeotropeStore;
   onContextMenu: (x: number, y: number, entries: ContextMenuEntry[]) => void;
@@ -56,10 +70,18 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
   const [isComposing, setIsComposing] = useState(false);
   const [draggingResize, setDraggingResize] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const resizeCleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (searchOpen) searchInputRef.current?.focus();
   }, [searchOpen]);
+
+  useEffect(() => {
+    return () => {
+      resizeCleanupRef.current?.();
+      resizeCleanupRef.current = null;
+    };
+  }, []);
 
   const query = searchQuery.trim().toLowerCase();
   const hasQuery = query.length > 0;
@@ -90,12 +112,7 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
         }
       }
       if (showAllHere || directTrackIds.length > 0 || subfolders.length > 0) {
-        return {
-          folder,
-          allTrackIds: collectFolderTrackIds(folder),
-          directTrackIds,
-          subfolders,
-        };
+        return { folder, allTrackIds: collectFolderTrackIds(folder), directTrackIds, subfolders };
       }
       return null;
     };
@@ -135,26 +152,29 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
   }, [favFolders, favTracks]);
 
   const hasAnyMusic = folders.length > 0 || singleTrackIds.length > 0;
-
   if (settings.sidebarCollapsed) return null;
 
   const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
+    resizeCleanupRef.current?.();
     const startX = e.clientX;
     const startW = settings.sidebarWidth;
     setDraggingResize(true);
 
     const onMove = (ev: PointerEvent) => {
-      const delta = (ev.clientX - startX) / settings.uiScale;
-      store.setSidebarWidth(startW + delta);
+      store.setSidebarWidth(startW + (ev.clientX - startX) / settings.uiScale);
     };
-    const onUp = () => {
+    const cleanup = () => {
       setDraggingResize(false);
       window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointerup", cleanup);
+      window.removeEventListener("pointercancel", cleanup);
+      resizeCleanupRef.current = null;
     };
+    resizeCleanupRef.current = cleanup;
     window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointerup", cleanup);
+    window.addEventListener("pointercancel", cleanup);
   };
 
   const openBlankMenu = (e: React.MouseEvent) => {
@@ -175,6 +195,35 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
     ]);
   };
 
+  const renderAppendAction = (trackIds: string[]) => (
+    <div className="sidebar-row-actions" onClick={(e) => e.stopPropagation()}>
+      <button
+        type="button"
+        className="icon-btn"
+        style={{ width: 24, height: 24 }}
+        title={t(lang, "tipAppend")}
+        onClick={() => store.appendToActivePlaylist(trackIds)}
+      >
+        <IconPlus size={13} />
+      </button>
+    </div>
+  );
+
+  const openTrackMenu = (e: React.MouseEvent, id: string, trailingEntry: ContextMenuEntry) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onContextMenu(e.clientX, e.clientY, [
+      { id: "play", label: t(lang, "menuPlayNow"), onClick: () => store.playTrack(id) },
+      {
+        id: "append",
+        label: t(lang, "tipAppend"),
+        icon: <IconPlus size={14} />,
+        onClick: () => store.appendToActivePlaylist([id]),
+      },
+      trailingEntry,
+    ]);
+  };
+
   const renderFolderNode = (node: FilteredFolderNode, depth: number): ReactNode => {
     const { folder, allTrackIds, directTrackIds, subfolders } = node;
     const isExpanded = hasQuery || expandedFolderIds.has(folder.id);
@@ -191,6 +240,7 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
           role="button"
           tabIndex={0}
           onClick={() => store.toggleFolderExpanded(folder.id)}
+          onKeyDown={onActivateKey(() => store.toggleFolderExpanded(folder.id))}
           onContextMenu={(e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -277,47 +327,22 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
                   className={`sidebar-row child${active ? " active" : ""}`}
                   style={{ paddingLeft: childPadLeft }}
                   onClick={() => store.playTrack(id)}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onContextMenu(e.clientX, e.clientY, [
-                      {
-                        id: "play",
-                        label: t(lang, "menuPlayNow"),
-                        onClick: () => store.playTrack(id),
-                      },
-                      {
-                        id: "append",
-                        label: t(lang, "tipAppend"),
-                        icon: <IconPlus size={14} />,
-                        onClick: () => store.appendToActivePlaylist([id]),
-                      },
-                      {
-                        id: "remove",
-                        label: t(lang, "menuRemoveFromLib"),
-                        danger: true,
-                        separatorBefore: true,
-                        icon: <IconTrash size={14} />,
-                        onClick: () => store.removeTrackFromFolder(folder.id, id),
-                      },
-                    ]);
-                  }}
+                  onContextMenu={(e) =>
+                    openTrackMenu(e, id, {
+                      id: "remove",
+                      label: t(lang, "menuRemoveFromLib"),
+                      danger: true,
+                      separatorBefore: true,
+                      icon: <IconTrash size={14} />,
+                      onClick: () => store.removeTrackFromFolder(folder.id, id),
+                    })
+                  }
                 >
                   <div className="sidebar-row-text">
                     <span className="sidebar-row-title child-title">{tr.title}</span>
                     <span className="sidebar-row-sub">{tr.artist}</span>
                   </div>
-                  <div className="sidebar-row-actions" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      type="button"
-                      className="icon-btn"
-                      style={{ width: 24, height: 24 }}
-                      title={t(lang, "tipAppend")}
-                      onClick={() => store.appendToActivePlaylist([id])}
-                    >
-                      <IconPlus size={13} />
-                    </button>
-                  </div>
+                  {renderAppendAction([id])}
                 </div>
               );
             })}
@@ -329,8 +354,20 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
 
   return (
     <aside className="sidebar" style={{ width: settings.sidebarWidth }}>
-      {/* Top bar: pure search icon + collapse icon */}
-      <div className="sidebar-top">
+      {/* Top bar: pure search icon + collapse icon (supports frameless window dragging) */}
+      <div
+        className="sidebar-top"
+        onMouseDown={(e) => {
+          if (e.button === 0 && !(e.target as HTMLElement).closest("button, input")) {
+            void winStartDragging();
+          }
+        }}
+        onDoubleClick={(e) => {
+          if (!(e.target as HTMLElement).closest("button, input")) {
+            void winToggleMaximize();
+          }
+        }}
+      >
         {searchOpen ? (
           <div className="search-box">
             <IconSearch size={14} />
@@ -413,6 +450,7 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
                   role="button"
                   tabIndex={0}
                   onClick={() => store.setFavoritesExpanded(!favoritesExpanded)}
+                  onKeyDown={onActivateKey(() => store.setFavoritesExpanded(!favoritesExpanded))}
                 >
                   <div className="fav-badge">
                     <IconHeart size={16} filled />
@@ -486,17 +524,7 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
                             <span className="sidebar-row-title child-title">{ff.name}</span>
                             <span className="sidebar-row-sub">{formatTrackCount(lang, fIds.length)}</span>
                           </div>
-                          <div className="sidebar-row-actions" onClick={(e) => e.stopPropagation()}>
-                            <button
-                              type="button"
-                              className="icon-btn"
-                              style={{ width: 24, height: 24 }}
-                              title={t(lang, "tipAppend")}
-                              onClick={() => store.appendToActivePlaylist(fIds)}
-                            >
-                              <IconPlus size={13} />
-                            </button>
-                          </div>
+                          {renderAppendAction(fIds)}
                         </div>
                       );
                     })}
@@ -509,29 +537,14 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
                           key={`fav_t_${id}`}
                           className={`sidebar-row child${active ? " active" : ""}`}
                           onDoubleClick={() => store.replaceAndPlay(favAllTrackIds, favAllTrackIds.indexOf(id))}
-                          onContextMenu={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            onContextMenu(e.clientX, e.clientY, [
-                              {
-                                id: "play",
-                                label: t(lang, "menuPlayNow"),
-                                onClick: () => store.playTrack(id),
-                              },
-                              {
-                                id: "append",
-                                label: t(lang, "tipAppend"),
-                                icon: <IconPlus size={14} />,
-                                onClick: () => store.appendToActivePlaylist([id]),
-                              },
-                              {
-                                id: "unfav",
-                                label: t(lang, "tipUnfav"),
-                                icon: <IconHeart size={14} />,
-                                onClick: () => store.toggleFavoriteTrack(id),
-                              },
-                            ]);
-                          }}
+                          onContextMenu={(e) =>
+                            openTrackMenu(e, id, {
+                              id: "unfav",
+                              label: t(lang, "tipUnfav"),
+                              icon: <IconHeart size={14} />,
+                              onClick: () => store.toggleFavoriteTrack(id),
+                            })
+                          }
                         >
                           <div className="cover-thumb" style={{ width: 26, height: 26, borderRadius: 5 }}>
                             {tr.coverUrl ? <img src={tr.coverUrl} alt="" /> : <IconDiscPlaceholder size={14} />}
@@ -540,17 +553,7 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
                             <span className="sidebar-row-title child-title">{tr.title}</span>
                             <span className="sidebar-row-sub">{tr.artist}</span>
                           </div>
-                          <div className="sidebar-row-actions" onClick={(e) => e.stopPropagation()}>
-                            <button
-                              type="button"
-                              className="icon-btn"
-                              style={{ width: 24, height: 24 }}
-                              title={t(lang, "tipAppend")}
-                              onClick={() => store.appendToActivePlaylist([id])}
-                            >
-                              <IconPlus size={13} />
-                            </button>
-                          </div>
+                          {renderAppendAction([id])}
                         </div>
                       );
                     })}
@@ -572,6 +575,7 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
                   role="button"
                   tabIndex={0}
                   onClick={() => store.setSinglesExpanded(!singlesExpanded)}
+                  onKeyDown={onActivateKey(() => store.setSinglesExpanded(!singlesExpanded))}
                 >
                   <div className="folder-badge">
                     <IconMusicNote size={16} />
@@ -591,31 +595,16 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
                         key={`single_${id}`}
                         className={`sidebar-row single${active ? " active" : ""}`}
                         onClick={() => store.playTrack(id)}
-                        onContextMenu={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          onContextMenu(e.clientX, e.clientY, [
-                            {
-                              id: "play",
-                              label: t(lang, "menuPlayNow"),
-                              onClick: () => store.playTrack(id),
-                            },
-                            {
-                              id: "append",
-                              label: t(lang, "tipAppend"),
-                              icon: <IconPlus size={14} />,
-                              onClick: () => store.appendToActivePlaylist([id]),
-                            },
-                            {
-                              id: "remove",
-                              label: t(lang, "menuRemoveFromLib"),
-                              danger: true,
-                              separatorBefore: true,
-                              icon: <IconTrash size={14} />,
-                              onClick: () => store.removeSingleTrack(id),
-                            },
-                          ]);
-                        }}
+                        onContextMenu={(e) =>
+                          openTrackMenu(e, id, {
+                            id: "remove",
+                            label: t(lang, "menuRemoveFromLib"),
+                            danger: true,
+                            separatorBefore: true,
+                            icon: <IconTrash size={14} />,
+                            onClick: () => store.removeSingleTrack(id),
+                          })
+                        }
                       >
                         <div className="cover-thumb" style={{ width: 32, height: 32, borderRadius: 6 }}>
                           {tr.coverUrl ? <img src={tr.coverUrl} alt="" /> : <IconDiscPlaceholder size={16} />}
@@ -624,17 +613,7 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
                           <span className="sidebar-row-title child-title">{tr.title}</span>
                           <span className="sidebar-row-sub">{tr.artist}</span>
                         </div>
-                        <div className="sidebar-row-actions" onClick={(e) => e.stopPropagation()}>
-                          <button
-                            type="button"
-                            className="icon-btn"
-                            style={{ width: 24, height: 24 }}
-                            title={t(lang, "tipAppend")}
-                            onClick={() => store.appendToActivePlaylist([id])}
-                          >
-                            <IconPlus size={13} />
-                          </button>
-                        </div>
+                        {renderAppendAction([id])}
                       </div>
                     );
                   })}

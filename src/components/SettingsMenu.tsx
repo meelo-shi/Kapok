@@ -1,4 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+/**
+ * @file Floating settings popover and cascading submenus for theme, accent, custom background,
+ * waveform toggle, playlist density/tags, UI scale, language, and library import/refresh actions.
+ */
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { t, type I18nKey } from "../theme/i18n";
 import {
   IconCheck,
@@ -43,6 +47,37 @@ const TAG_LABEL_MAP: Record<TrackTagKey, I18nKey> = {
   genre: "tagGenre",
 };
 
+interface ChoiceOption<T> {
+  value: T;
+  label: string;
+}
+
+function ChoiceList<T extends string | number>({
+  options,
+  activeValue,
+  onSelect,
+}: {
+  options: readonly ChoiceOption<T>[];
+  activeValue: T;
+  onSelect: (value: T) => void;
+}) {
+  return (
+    <>
+      {options.map((opt) => (
+        <button
+          key={String(opt.value)}
+          type="button"
+          className="menu-item"
+          onClick={() => onSelect(opt.value)}
+        >
+          <span className="menu-item-label">{opt.label}</span>
+          {activeValue === opt.value && <IconCheck size={14} />}
+        </button>
+      ))}
+    </>
+  );
+}
+
 interface SettingsMenuProps {
   anchor: DOMRect;
   store: ZeotropeStore;
@@ -76,7 +111,6 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
     const sRect = subRef.current.getBoundingClientRect();
     const gap = 4;
     let left = mRect.right + gap;
-    // Flip left if submenu would clip past right edge
     if (left + sRect.width > window.innerWidth - 8) {
       left = Math.max(8, mRect.left - sRect.width - gap);
     }
@@ -112,6 +146,39 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
     setOpenSub(id);
     setSubAnchor(el.getBoundingClientRect());
   };
+
+  const renderSubTrigger = (id: Exclude<SubmenuId, null>, icon: ReactNode, label: string, badge: ReactNode) => (
+    <button
+      key={id}
+      type="button"
+      className="menu-item"
+      aria-haspopup="menu"
+      aria-expanded={openSub === id}
+      onMouseEnter={(e) => enterSubTrigger(id, e.currentTarget)}
+      onMouseLeave={scheduleSubClose}
+      onClick={(e) => {
+        cancelSubClose();
+        if (openSub === id) setOpenSub(null);
+        else enterSubTrigger(id, e.currentTarget);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowRight" || e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          enterSubTrigger(id, e.currentTarget);
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          setOpenSub(null);
+        }
+      }}
+    >
+      {icon}
+      <span className="menu-item-label">{label}</span>
+      <span className="menu-item-badge">
+        {badge}
+        <IconChevronRight size={12} />
+      </span>
+    </button>
+  );
 
   const rowWidthBadge =
     settings.rowWidth === "short"
@@ -152,7 +219,7 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
         <button
           type="button"
           className="menu-item"
-          onMouseEnter={() => scheduleSubClose()}
+          onMouseEnter={scheduleSubClose}
           onClick={store.toggleTheme}
         >
           <IconSunMoon size={15} dark={settings.theme === "dark"} />
@@ -165,7 +232,7 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
         <button
           type="button"
           className="menu-item"
-          onMouseEnter={() => scheduleSubClose()}
+          onMouseEnter={scheduleSubClose}
           onClick={store.toggleWaveform}
         >
           <IconWave size={15} />
@@ -175,110 +242,30 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
           </span>
         </button>
 
-        <button
-          type="button"
-          className="menu-item"
-          onMouseEnter={(e) => enterSubTrigger("accent", e.currentTarget)}
-          onMouseLeave={scheduleSubClose}
-        >
-          <IconPalette size={15} />
-          <span className="menu-item-label">{t(lang, "menuAccent")}</span>
-          <span className="menu-item-badge">
-            <span className="accent-dot" style={{ backgroundColor: activeAccentDot }} />
-            <IconChevronRight size={12} />
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className="menu-item"
-          onMouseEnter={(e) => enterSubTrigger("background", e.currentTarget)}
-          onMouseLeave={scheduleSubClose}
-        >
-          <IconImage size={15} />
-          <span className="menu-item-label">{t(lang, "menuBackground")}</span>
-          <span className="menu-item-badge">
-            {bgBadge}
-            <IconChevronRight size={12} />
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className="menu-item"
-          onMouseEnter={(e) => enterSubTrigger("rowWidth", e.currentTarget)}
-          onMouseLeave={scheduleSubClose}
-        >
-          <IconRowWidth size={15} />
-          <span className="menu-item-label">{t(lang, "menuRowWidth")}</span>
-          <span className="menu-item-badge">
-            {rowWidthBadge}
-            <IconChevronRight size={12} />
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className="menu-item"
-          onMouseEnter={(e) => enterSubTrigger("rowHeight", e.currentTarget)}
-          onMouseLeave={scheduleSubClose}
-        >
-          <IconRowHeight size={15} />
-          <span className="menu-item-label">{t(lang, "menuRowHeight")}</span>
-          <span className="menu-item-badge">
-            {rowHeightBadge}
-            <IconChevronRight size={12} />
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className="menu-item"
-          onMouseEnter={(e) => enterSubTrigger("trackTags", e.currentTarget)}
-          onMouseLeave={scheduleSubClose}
-        >
-          <IconTag size={15} />
-          <span className="menu-item-label">{t(lang, "menuTrackTags")}</span>
-          <span className="menu-item-badge">
-            {tagBadge}
-            <IconChevronRight size={12} />
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className="menu-item"
-          onMouseEnter={(e) => enterSubTrigger("uiScale", e.currentTarget)}
-          onMouseLeave={scheduleSubClose}
-        >
-          <IconScale size={15} />
-          <span className="menu-item-label">{t(lang, "menuZoom")}</span>
-          <span className="menu-item-badge">
-            {Math.round(settings.uiScale * 100)}%
-            <IconChevronRight size={12} />
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className="menu-item"
-          onMouseEnter={(e) => enterSubTrigger("lang", e.currentTarget)}
-          onMouseLeave={scheduleSubClose}
-        >
-          <IconGlobe size={15} />
-          <span className="menu-item-label">{t(lang, "menuLang")}</span>
-          <span className="menu-item-badge">
-            {lang === "zh" ? "中文" : "EN"}
-            <IconChevronRight size={12} />
-          </span>
-        </button>
+        {renderSubTrigger(
+          "accent",
+          <IconPalette size={15} />,
+          t(lang, "menuAccent"),
+          <span className="accent-dot" style={{ backgroundColor: activeAccentDot }} />,
+        )}
+        {renderSubTrigger("background", <IconImage size={15} />, t(lang, "menuBackground"), bgBadge)}
+        {renderSubTrigger("rowWidth", <IconRowWidth size={15} />, t(lang, "menuRowWidth"), rowWidthBadge)}
+        {renderSubTrigger("rowHeight", <IconRowHeight size={15} />, t(lang, "menuRowHeight"), rowHeightBadge)}
+        {renderSubTrigger("trackTags", <IconTag size={15} />, t(lang, "menuTrackTags"), tagBadge)}
+        {renderSubTrigger(
+          "uiScale",
+          <IconScale size={15} />,
+          t(lang, "menuZoom"),
+          `${Math.round(settings.uiScale * 100)}%`,
+        )}
+        {renderSubTrigger("lang", <IconGlobe size={15} />, t(lang, "menuLang"), lang === "zh" ? "中文" : "EN")}
 
         <div className="menu-sep" />
 
         <button
           type="button"
           className="menu-item"
-          onMouseEnter={() => scheduleSubClose()}
+          onMouseEnter={scheduleSubClose}
           onClick={() => {
             onClose();
             void store.importFolders();
@@ -291,7 +278,7 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
         <button
           type="button"
           className="menu-item"
-          onMouseEnter={() => scheduleSubClose()}
+          onMouseEnter={scheduleSubClose}
           onClick={() => {
             onClose();
             void store.importFiles();
@@ -304,8 +291,11 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
         <button
           type="button"
           className="menu-item"
-          onMouseEnter={() => scheduleSubClose()}
-          onClick={() => onClose()}
+          onMouseEnter={scheduleSubClose}
+          onClick={() => {
+            onClose();
+            void store.refreshLibrary();
+          }}
         >
           <IconRefresh size={15} />
           <span className="menu-item-label">{t(lang, "menuRefresh")}</span>
@@ -327,12 +317,7 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
               const meta = ACCENT_META[id];
               const swatch = settings.theme === "dark" ? meta.dark : meta.light;
               return (
-                <button
-                  key={id}
-                  type="button"
-                  className="menu-item"
-                  onClick={() => store.setAccent(id)}
-                >
+                <button key={id} type="button" className="menu-item" onClick={() => store.setAccent(id)}>
                   <span className="accent-dot" style={{ backgroundColor: swatch }} />
                   <span className="menu-item-label">{t(lang, meta.label)}</span>
                   {settings.accent === id && <IconCheck size={14} />}
@@ -398,51 +383,36 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
             </>
           )}
 
-          {openSub === "rowWidth" &&
-            ([
-              ["short", "rowWidthShort"],
-              ["medium", "rowWidthMedium"],
-              ["full", "rowWidthFull"],
-            ] as const).map(([val, key]) => (
-              <button
-                key={val}
-                type="button"
-                className="menu-item"
-                onClick={() => store.setRowWidth(val)}
-              >
-                <span className="menu-item-label">{t(lang, key)}</span>
-                {settings.rowWidth === val && <IconCheck size={14} />}
-              </button>
-            ))}
+          {openSub === "rowWidth" && (
+            <ChoiceList
+              activeValue={settings.rowWidth}
+              onSelect={store.setRowWidth}
+              options={[
+                { value: "short", label: t(lang, "rowWidthShort") },
+                { value: "medium", label: t(lang, "rowWidthMedium") },
+                { value: "full", label: t(lang, "rowWidthFull") },
+              ]}
+            />
+          )}
 
-          {openSub === "rowHeight" &&
-            ([
-              ["short", "rowHeightShort"],
-              ["medium", "rowHeightMedium"],
-              ["tall", "rowHeightTall"],
-            ] as const).map(([val, key]) => (
-              <button
-                key={val}
-                type="button"
-                className="menu-item"
-                onClick={() => store.setRowHeight(val)}
-              >
-                <span className="menu-item-label">{t(lang, key)}</span>
-                {settings.rowHeight === val && <IconCheck size={14} />}
-              </button>
-            ))}
+          {openSub === "rowHeight" && (
+            <ChoiceList
+              activeValue={settings.rowHeight}
+              onSelect={store.setRowHeight}
+              options={[
+                { value: "short", label: t(lang, "rowHeightShort") },
+                { value: "medium", label: t(lang, "rowHeightMedium") },
+                { value: "tall", label: t(lang, "rowHeightTall") },
+              ]}
+            />
+          )}
 
           {openSub === "trackTags" && (
             <>
               {TAG_KEYS.map((key) => {
                 const on = settings.enabledTags.includes(key);
                 return (
-                  <button
-                    key={key}
-                    type="button"
-                    className="menu-item"
-                    onClick={() => store.toggleTag(key)}
-                  >
+                  <button key={key} type="button" className="menu-item" onClick={() => store.toggleTag(key)}>
                     <span className="menu-item-label">{t(lang, TAG_LABEL_MAP[key])}</span>
                     <span className={`switch-pill${on ? " on" : ""}`}>
                       <span className="switch-knob" />
@@ -451,11 +421,7 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
                 );
               })}
               <div className="menu-sep" />
-              <button
-                type="button"
-                className="menu-item"
-                onClick={() => store.setAllTags([...TAG_KEYS])}
-              >
+              <button type="button" className="menu-item" onClick={() => store.setAllTags([...TAG_KEYS])}>
                 <span className="menu-item-label">{t(lang, "tagAllOn")}</span>
               </button>
               <button type="button" className="menu-item" onClick={() => store.setAllTags([])}>
@@ -467,35 +433,28 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
             </>
           )}
 
-          {openSub === "uiScale" &&
-            ([
-              [0.85, "zoomCompact"],
-              [1, "zoomDefault"],
-              [1.15, "zoomLarge"],
-              [1.3, "zoomXL"],
-            ] as const).map(([val, key]) => (
-              <button
-                key={val}
-                type="button"
-                className="menu-item"
-                onClick={() => store.setUiScale(val as UiScale)}
-              >
-                <span className="menu-item-label">{t(lang, key)}</span>
-                {settings.uiScale === val && <IconCheck size={14} />}
-              </button>
-            ))}
+          {openSub === "uiScale" && (
+            <ChoiceList
+              activeValue={settings.uiScale}
+              onSelect={(v) => store.setUiScale(v as UiScale)}
+              options={[
+                { value: 0.85, label: t(lang, "zoomCompact") },
+                { value: 1, label: t(lang, "zoomDefault") },
+                { value: 1.15, label: t(lang, "zoomLarge") },
+                { value: 1.3, label: t(lang, "zoomXL") },
+              ]}
+            />
+          )}
 
           {openSub === "lang" && (
-            <>
-              <button type="button" className="menu-item" onClick={() => store.setLang("zh")}>
-                <span className="menu-item-label">简体中文</span>
-                {lang === "zh" && <IconCheck size={14} />}
-              </button>
-              <button type="button" className="menu-item" onClick={() => store.setLang("en")}>
-                <span className="menu-item-label">English</span>
-                {lang === "en" && <IconCheck size={14} />}
-              </button>
-            </>
+            <ChoiceList
+              activeValue={lang}
+              onSelect={store.setLang}
+              options={[
+                { value: "zh", label: "简体中文" },
+                { value: "en", label: "English" },
+              ]}
+            />
           )}
         </div>
       )}

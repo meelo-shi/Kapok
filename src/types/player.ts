@@ -1,3 +1,7 @@
+/**
+ * @file Core TypeScript domain types for Kapok tracks, folder trees, playlists, lyrics,
+ * playback state, user settings, and context menu entries.
+ */
 import type { ReactNode } from "react";
 import type { Lang } from "../theme/i18n";
 
@@ -27,7 +31,6 @@ export const DEFAULT_TRACK_TAGS: TrackTagKey[] = ["codec", "bits", "sampleRate"]
 export interface Track {
   id: string;
   path: string;
-  subsong?: number;
   title: string;
   artist: string;
   album: string;
@@ -44,7 +47,6 @@ export interface Track {
   genre?: string;
   coverPath?: string;
   coverUrl?: string;
-  folderId?: string | null;
 }
 
 export interface FolderGroup {

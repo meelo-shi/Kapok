@@ -1,3 +1,6 @@
+/**
+ * @file Frontend entrypoint mounting the Kapok React application with theme stylesheets.
+ */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./theme/tokens.css";

@@ -1,3 +1,6 @@
+/**
+ * @file Minimal inline SVG icon set for Kapok UI controls, menus, and playback modes.
+ */
 import type { PlaybackMode } from "../types/player";
 
 interface IconProps {
@@ -124,7 +127,7 @@ export function IconNext({ size = 16 }: IconProps) {
   );
 }
 
-/** 3-mode playback glyph strictly matching Zeotrope spec. */
+/** 3-mode playback glyph (sequential loop, repeat one, shuffle). */
 export function IconPlaybackMode({ mode, size = 16 }: IconProps & { mode: PlaybackMode }) {
   if (mode === "repeat_one") {
     return (

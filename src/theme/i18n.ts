@@ -1,3 +1,6 @@
+/**
+ * @file Lightweight EN / zh-CN localization dictionary and count formatter.
+ */
 export type Lang = "en" | "zh";
 
 const EN = {
@@ -91,7 +94,6 @@ const EN = {
   tipMute: "Mute / Unmute",
   tipDetails: "Open Zoetrope view",
   tipCloseDetails: "Back to playlist (Esc)",
-  phase1AudioNotice: "Audio backend connects once Rust + libmpv finish building",
 } as const;
 
 export type I18nKey = keyof typeof EN;
@@ -187,7 +189,6 @@ const ZH: Record<I18nKey, string> = {
   tipMute: "静音 / 取消静音",
   tipDetails: "打开走马灯详情页",
   tipCloseDetails: "返回播放列表 (Esc)",
-  phase1AudioNotice: "Rust 与 libmpv 后端就绪后自动接通播放",
 };
 
 export function t(lang: Lang, key: I18nKey): string {

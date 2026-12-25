@@ -1,3 +1,6 @@
+/**
+ * @file Viewport-clamped floating context menu with backdrop dismissal and Escape handling.
+ */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ContextMenuEntry } from "../types/player";
 

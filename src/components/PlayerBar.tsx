@@ -1,3 +1,7 @@
+/**
+ * @file Bottom transport bar combining the two-state waveform seekbar, now-playing cover/title
+ * trigger, playback controls (favorite, prev/play/next, mode), and accessible volume slider.
+ */
 import { useRef } from "react";
 import { t } from "../theme/i18n";
 import {
@@ -66,6 +70,8 @@ export function PlayerBar({ store }: PlayerBarProps) {
           }}
           onKeyDown={(e) => {
             if (currentTrack && (e.key === "Enter" || e.key === " ")) {
+              e.preventDefault();
+              e.stopPropagation();
               store.setZoetropeOpen(!store.zoetropeOpen);
             }
           }}
@@ -148,7 +154,23 @@ export function PlayerBar({ store }: PlayerBarProps) {
           <div
             ref={volRef}
             className="vol-slider-wrap"
+            role="slider"
+            tabIndex={0}
+            aria-label={t(lang, "tipMute")}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(displayVol * 100)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+                e.preventDefault();
+                store.setVolume(displayVol - 0.05);
+              } else if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+                e.preventDefault();
+                store.setVolume(displayVol + 0.05);
+              }
+            }}
             onPointerDown={(e) => {
+              if (e.button !== 0) return;
               e.currentTarget.setPointerCapture(e.pointerId);
               draggingVolRef.current = true;
               updateVolumeAt(e.clientX);
@@ -159,7 +181,16 @@ export function PlayerBar({ store }: PlayerBarProps) {
             onPointerUp={(e) => {
               if (!draggingVolRef.current) return;
               draggingVolRef.current = false;
-              e.currentTarget.releasePointerCapture(e.pointerId);
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+              }
+            }}
+            onPointerCancel={(e) => {
+              if (!draggingVolRef.current) return;
+              draggingVolRef.current = false;
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+              }
             }}
           >
             <div className="vol-track">

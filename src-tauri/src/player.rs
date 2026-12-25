@@ -1,3 +1,10 @@
+//! Dynamic `libmpv` FFI audio playback engine for Windows and Linux.
+//!
+//! Loads `libmpv-2.dll` / `libmpv.so.2` dynamically at runtime via `libloading`, runs `mpv` in
+//! pure audio-only mode (`vid=no`, `vo=null`), and bridges observed property changes (`time-pos`,
+//! `duration`, `pause`) and lifecycle events (`ended`, `error`) onto Tauri frontend events on a
+//! dedicated event thread.
+
 use libloading::Library;
 use serde::Serialize;
 use std::ffi::{c_char, c_double, c_int, c_void, CStr, CString};
@@ -111,6 +118,7 @@ impl MpvApi {
 
         #[cfg(windows)]
         {
+            #[cfg(debug_assertions)]
             candidates.push(PathBuf::from(r"D:\libmpv\libmpv-2.dll"));
             candidates.push(PathBuf::from("libmpv-2.dll"));
         }
@@ -128,50 +136,11 @@ impl MpvApi {
                 continue;
             }
             match unsafe { Library::new(&cand) } {
-                Ok(lib) => unsafe {
-                    let create = *lib.get::<FnCreate>(b"mpv_create\0").map_err(|e| e.to_string())?;
-                    let initialize = *lib.get::<FnInitialize>(b"mpv_initialize\0").map_err(|e| e.to_string())?;
-                    let terminate_destroy = *lib
-                        .get::<FnTerminateDestroy>(b"mpv_terminate_destroy\0")
-                        .map_err(|e| e.to_string())?;
-                    let set_option_string = *lib
-                        .get::<FnSetOptionString>(b"mpv_set_option_string\0")
-                        .map_err(|e| e.to_string())?;
-                    let command = *lib.get::<FnCommand>(b"mpv_command\0").map_err(|e| e.to_string())?;
-                    let set_property_string = *lib
-                        .get::<FnSetPropertyString>(b"mpv_set_property_string\0")
-                        .map_err(|e| e.to_string())?;
-                    let set_property = *lib
-                        .get::<FnSetProperty>(b"mpv_set_property\0")
-                        .map_err(|e| e.to_string())?;
-                    let observe_property = *lib
-                        .get::<FnObserveProperty>(b"mpv_observe_property\0")
-                        .map_err(|e| e.to_string())?;
-                    let wait_event = *lib
-                        .get::<FnWaitEvent>(b"mpv_wait_event\0")
-                        .map_err(|e| e.to_string())?;
-                    let wakeup = *lib.get::<FnWakeup>(b"mpv_wakeup\0").map_err(|e| e.to_string())?;
-                    let error_string = *lib
-                        .get::<FnErrorString>(b"mpv_error_string\0")
-                        .map_err(|e| e.to_string())?;
-
-                    return Ok((
-                        Self {
-                            _lib: lib,
-                            create,
-                            initialize,
-                            terminate_destroy,
-                            set_option_string,
-                            command,
-                            set_property_string,
-                            set_property,
-                            observe_property,
-                            wait_event,
-                            wakeup,
-                            error_string,
-                        },
-                        label,
-                    ));
+                Ok(lib) => match Self::resolve_symbols(lib) {
+                    Ok(api) => return Ok((api, label)),
+                    Err(err) => {
+                        last_err = format!("{label}: {err}");
+                    }
                 },
                 Err(err) => {
                     last_err = format!("{label}: {err}");
@@ -184,6 +153,51 @@ impl MpvApi {
         } else {
             format!("Failed to load libmpv ({last_err})")
         })
+    }
+
+    fn resolve_symbols(lib: Library) -> Result<Self, String> {
+        unsafe {
+            let create = *lib.get::<FnCreate>(b"mpv_create\0").map_err(|e| e.to_string())?;
+            let initialize = *lib.get::<FnInitialize>(b"mpv_initialize\0").map_err(|e| e.to_string())?;
+            let terminate_destroy = *lib
+                .get::<FnTerminateDestroy>(b"mpv_terminate_destroy\0")
+                .map_err(|e| e.to_string())?;
+            let set_option_string = *lib
+                .get::<FnSetOptionString>(b"mpv_set_option_string\0")
+                .map_err(|e| e.to_string())?;
+            let command = *lib.get::<FnCommand>(b"mpv_command\0").map_err(|e| e.to_string())?;
+            let set_property_string = *lib
+                .get::<FnSetPropertyString>(b"mpv_set_property_string\0")
+                .map_err(|e| e.to_string())?;
+            let set_property = *lib
+                .get::<FnSetProperty>(b"mpv_set_property\0")
+                .map_err(|e| e.to_string())?;
+            let observe_property = *lib
+                .get::<FnObserveProperty>(b"mpv_observe_property\0")
+                .map_err(|e| e.to_string())?;
+            let wait_event = *lib
+                .get::<FnWaitEvent>(b"mpv_wait_event\0")
+                .map_err(|e| e.to_string())?;
+            let wakeup = *lib.get::<FnWakeup>(b"mpv_wakeup\0").map_err(|e| e.to_string())?;
+            let error_string = *lib
+                .get::<FnErrorString>(b"mpv_error_string\0")
+                .map_err(|e| e.to_string())?;
+
+            Ok(Self {
+                _lib: lib,
+                create,
+                initialize,
+                terminate_destroy,
+                set_option_string,
+                command,
+                set_property_string,
+                set_property,
+                observe_property,
+                wait_event,
+                wakeup,
+                error_string,
+            })
+        }
     }
 
     fn err_text(&self, code: c_int) -> String {
@@ -202,12 +216,73 @@ struct MpvHandle {
     ctx: *mut c_void,
     api: Arc<MpvApi>,
     stop: Arc<AtomicBool>,
+    desired_paused: Arc<AtomicBool>,
     event_thread: Option<thread::JoinHandle<()>>,
 }
 
 // mpv_handle API is documented thread-safe for distinct calls (single thread calls wait_event)
 unsafe impl Send for MpvHandle {}
 unsafe impl Sync for MpvHandle {}
+
+impl MpvHandle {
+    fn set_flag_prop(&self, name: &str, value: bool) -> Result<(), String> {
+        let prop = CString::new(name).unwrap();
+        let mut flag: c_int = if value { 1 } else { 0 };
+        let rc = unsafe {
+            (self.api.set_property)(
+                self.ctx,
+                prop.as_ptr(),
+                MPV_FORMAT_FLAG,
+                &mut flag as *mut _ as *mut c_void,
+            )
+        };
+        if rc < 0 {
+            return Err(format!("set {name} failed: {}", self.api.err_text(rc)));
+        }
+        Ok(())
+    }
+
+    fn set_double_prop(&self, name: &str, mut value: f64) -> Result<(), String> {
+        let prop = CString::new(name).unwrap();
+        let rc = unsafe {
+            (self.api.set_property)(
+                self.ctx,
+                prop.as_ptr(),
+                MPV_FORMAT_DOUBLE,
+                &mut value as *mut _ as *mut c_void,
+            )
+        };
+        if rc < 0 {
+            return Err(format!("set {name} failed: {}", self.api.err_text(rc)));
+        }
+        Ok(())
+    }
+
+    fn set_string_prop(&self, name: &str, value: &str) -> Result<(), String> {
+        let prop = CString::new(name).unwrap();
+        let val = CString::new(value).map_err(|_| format!("Invalid {name} value containing NUL byte"))?;
+        let rc = unsafe { (self.api.set_property_string)(self.ctx, prop.as_ptr(), val.as_ptr()) };
+        if rc < 0 {
+            return Err(format!("set {name} failed: {}", self.api.err_text(rc)));
+        }
+        Ok(())
+    }
+
+    fn run_command(&self, args: &[&str]) -> Result<(), String> {
+        let c_args: Vec<CString> = args
+            .iter()
+            .map(|s| CString::new(*s).map_err(|_| "Invalid command argument containing NUL byte".to_string()))
+            .collect::<Result<_, _>>()?;
+        let mut ptrs: Vec<*const c_char> = c_args.iter().map(|c| c.as_ptr()).collect();
+        ptrs.push(ptr::null());
+        let rc = unsafe { (self.api.command)(self.ctx, ptrs.as_ptr()) };
+        if rc < 0 {
+            let cmd_name = args.first().copied().unwrap_or("command");
+            return Err(format!("{cmd_name} failed: {}", self.api.err_text(rc)));
+        }
+        Ok(())
+    }
+}
 
 impl Drop for MpvHandle {
     fn drop(&mut self) {
@@ -224,6 +299,7 @@ impl Drop for MpvHandle {
     }
 }
 
+/// Runtime availability report returned by `player_status`.
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerStatus {
@@ -266,12 +342,15 @@ struct ErrorPayload {
 struct RawCtx(*mut c_void);
 unsafe impl Send for RawCtx {}
 
+/// Thread-safe façade around a lazily loaded `libmpv` playback instance.
 pub struct MpvPlayer {
     handle: Mutex<Option<MpvHandle>>,
     status: PlayerStatus,
 }
 
 impl MpvPlayer {
+    /// Initializes `libmpv` and spawns the background event-dispatch thread.
+    /// Never panics if `libmpv` is missing; unavailable state is reported via [`Self::status`].
     pub fn init(app: AppHandle) -> Self {
         match Self::create_handle(app) {
             Ok((handle, loaded_from)) => Self {
@@ -344,6 +423,8 @@ impl MpvPlayer {
 
         let stop = Arc::new(AtomicBool::new(false));
         let stop_clone = Arc::clone(&stop);
+        let desired_paused = Arc::new(AtomicBool::new(false));
+        let desired_paused_clone = Arc::clone(&desired_paused);
         let api_clone = Arc::clone(&api);
         let raw_ctx = RawCtx(ctx);
 
@@ -367,7 +448,9 @@ impl MpvPlayer {
                         }
                         MPV_EVENT_FILE_LOADED => {
                             file_loaded = true;
-                            let _ = app.emit("player://state", StatePayload { is_playing: true });
+                            if !desired_paused_clone.load(Ordering::SeqCst) {
+                                let _ = app.emit("player://state", StatePayload { is_playing: true });
+                            }
                         }
                         MPV_EVENT_END_FILE => {
                             let reason = if !ev.data.is_null() {
@@ -393,7 +476,7 @@ impl MpvPlayer {
                                 continue;
                             }
                             match ev.reply_userdata {
-                                OBS_TIME_POS if prop.format == MPV_FORMAT_DOUBLE => {
+                                OBS_TIME_POS if prop.format == MPV_FORMAT_DOUBLE && file_loaded => {
                                     let now = Instant::now();
                                     if now.duration_since(last_pos_emit) >= Duration::from_millis(120) {
                                         last_pos_emit = now;
@@ -403,13 +486,13 @@ impl MpvPlayer {
                                         }
                                     }
                                 }
-                                OBS_DURATION if prop.format == MPV_FORMAT_DOUBLE => {
+                                OBS_DURATION if prop.format == MPV_FORMAT_DOUBLE && file_loaded => {
                                     let dur = unsafe { *(prop.data as *const f64) };
                                     if dur.is_finite() && dur > 0.0 {
                                         let _ = app.emit("player://duration", DurationPayload { duration_sec: dur });
                                     }
                                 }
-                                OBS_PAUSE if prop.format == MPV_FORMAT_FLAG => {
+                                OBS_PAUSE if prop.format == MPV_FORMAT_FLAG && file_loaded => {
                                     let paused = unsafe { *(prop.data as *const c_int) } != 0;
                                     let _ = app.emit("player://state", StatePayload { is_playing: !paused });
                                 }
@@ -427,6 +510,7 @@ impl MpvPlayer {
                 ctx,
                 api,
                 stop,
+                desired_paused,
                 event_thread: Some(event_thread),
             },
             loaded_from,
@@ -437,88 +521,78 @@ impl MpvPlayer {
         self.status.clone()
     }
 
+    fn with_handle<T>(&self, f: impl FnOnce(&MpvHandle) -> Result<T, String>) -> Result<T, String> {
+        let guard = self.handle.lock().map_err(|_| "Player mutex poisoned".to_string())?;
+        let h = guard
+            .as_ref()
+            .ok_or_else(|| self.status.error.clone().unwrap_or_else(|| "libmpv unavailable".into()))?;
+        f(h)
+    }
+
+    /// Loads an audio file (replacing the current playback item) and ensures playback is unpaused.
     pub fn load(&self, path: &str) -> Result<(), String> {
-        let guard = self.handle.lock().map_err(|_| "Player mutex poisoned".to_string())?;
-        let h = guard
-            .as_ref()
-            .ok_or_else(|| self.status.error.clone().unwrap_or_else(|| "libmpv unavailable".into()))?;
-
-        let cmd = CString::new("loadfile").unwrap();
-        let cpath = CString::new(path).map_err(|_| "Invalid path containing NUL byte".to_string())?;
-        let replace = CString::new("replace").unwrap();
-        let args = [cmd.as_ptr(), cpath.as_ptr(), replace.as_ptr(), ptr::null()];
-        let rc = unsafe { (h.api.command)(h.ctx, args.as_ptr()) };
-        if rc < 0 {
-            return Err(format!("loadfile failed: {}", h.api.err_text(rc)));
-        }
-
-        // Ensure playback starts unpaused
-        let pause_prop = CString::new("pause").unwrap();
-        let mut paused: c_int = 0;
-        unsafe {
-            (h.api.set_property)(h.ctx, pause_prop.as_ptr(), MPV_FORMAT_FLAG, &mut paused as *mut _ as *mut c_void);
-        }
-        Ok(())
+        self.with_handle(|h| {
+            // Ensure playback starts unpaused before/as file loads
+            h.desired_paused.store(false, Ordering::SeqCst);
+            let _ = h.set_flag_prop("pause", false);
+            h.run_command(&["loadfile", path, "replace"])
+        })
     }
 
+    /// Sets the playback pause state and updates `desired_paused` to guard against load races.
     pub fn set_paused(&self, paused: bool) -> Result<(), String> {
-        let guard = self.handle.lock().map_err(|_| "Player mutex poisoned".to_string())?;
-        let h = guard
-            .as_ref()
-            .ok_or_else(|| self.status.error.clone().unwrap_or_else(|| "libmpv unavailable".into()))?;
-        let prop = CString::new("pause").unwrap();
-        let mut flag: c_int = if paused { 1 } else { 0 };
-        let rc = unsafe {
-            (h.api.set_property)(h.ctx, prop.as_ptr(), MPV_FORMAT_FLAG, &mut flag as *mut _ as *mut c_void)
-        };
-        if rc < 0 {
-            return Err(format!("set pause failed: {}", h.api.err_text(rc)));
-        }
-        Ok(())
+        self.with_handle(|h| {
+            h.desired_paused.store(paused, Ordering::SeqCst);
+            h.set_flag_prop("pause", paused)
+        })
     }
 
+    /// Seeks to an absolute timestamp in seconds (clamped to `>= 0.0`).
     pub fn seek(&self, position_sec: f64) -> Result<(), String> {
-        let guard = self.handle.lock().map_err(|_| "Player mutex poisoned".to_string())?;
-        let h = guard
-            .as_ref()
-            .ok_or_else(|| self.status.error.clone().unwrap_or_else(|| "libmpv unavailable".into()))?;
-        let cmd = CString::new("seek").unwrap();
-        let pos = CString::new(format!("{:.3}", position_sec.max(0.0))).unwrap();
-        let mode = CString::new("absolute").unwrap();
-        let args = [cmd.as_ptr(), pos.as_ptr(), mode.as_ptr(), ptr::null()];
-        let rc = unsafe { (h.api.command)(h.ctx, args.as_ptr()) };
-        if rc < 0 {
-            return Err(format!("seek failed: {}", h.api.err_text(rc)));
-        }
-        Ok(())
+        self.with_handle(|h| {
+            let safe_pos = if position_sec.is_finite() {
+                position_sec.max(0.0)
+            } else {
+                0.0
+            };
+            let pos = format!("{safe_pos:.3}");
+            h.run_command(&["seek", &pos, "absolute"])
+        })
     }
 
+    /// Applies UI logarithmic gain (`volume_db` in `-100..=0`) and mute flag to `libmpv`.
     pub fn set_volume(&self, volume_db: f64, muted: bool) -> Result<(), String> {
-        let guard = self.handle.lock().map_err(|_| "Player mutex poisoned".to_string())?;
-        let h = guard
-            .as_ref()
-            .ok_or_else(|| self.status.error.clone().unwrap_or_else(|| "libmpv unavailable".into()))?;
+        self.with_handle(|h| {
+            h.set_double_prop("volume", db_to_mpv_volume_pct(volume_db))?;
+            h.set_string_prop("mute", if muted { "yes" } else { "no" })
+        })
+    }
+}
 
-        // Convert UI 40 dB logarithmic scale (-100..0) to mpv linear percentage (0..100)
-        let vol_pct = if volume_db <= -99.5 {
-            0.0
-        } else {
-            (10.0_f64.powf(volume_db / 20.0) * 100.0).clamp(0.0, 100.0)
-        };
-        let vol_prop = CString::new("volume").unwrap();
-        let mut vol = vol_pct;
-        let rc = unsafe {
-            (h.api.set_property)(h.ctx, vol_prop.as_ptr(), MPV_FORMAT_DOUBLE, &mut vol as *mut _ as *mut c_void)
-        };
-        if rc < 0 {
-            return Err(format!("set volume failed: {}", h.api.err_text(rc)));
-        }
+/// Convert target acoustic gain in dB (-100..0) to mpv's cubic `volume` property (0..100).
+/// mpv applies `linear_gain = (volume / 100)^3`, while `linear_gain = 10^(dB / 20)`.
+/// Solving `(vol / 100)^3 = 10^(dB / 20)` yields `vol = 100 * 10^(dB / 60)`.
+fn db_to_mpv_volume_pct(volume_db: f64) -> f64 {
+    if !volume_db.is_finite() || volume_db <= -99.5 {
+        return 0.0;
+    }
+    (10.0_f64.powf(volume_db / 60.0) * 100.0).clamp(0.0, 100.0)
+}
 
-        let mute_prop = CString::new("mute").unwrap();
-        let mute_val = CString::new(if muted { "yes" } else { "no" }).unwrap();
-        unsafe {
-            (h.api.set_property_string)(h.ctx, mute_prop.as_ptr(), mute_val.as_ptr());
-        }
-        Ok(())
+#[cfg(test)]
+mod tests {
+    use super::db_to_mpv_volume_pct;
+
+    #[test]
+    fn volume_db_maps_accurately_to_mpv_cubic_scale() {
+        assert_eq!(db_to_mpv_volume_pct(0.0), 100.0);
+        assert_eq!(db_to_mpv_volume_pct(-100.0), 0.0);
+        assert_eq!(db_to_mpv_volume_pct(f64::NAN), 0.0);
+
+        // At slider 0.5, UI sends 40 * log10(0.5) ≈ -12.0412 dB -> linear gain 0.25 -> mpv pct ≈ 62.996
+        let db_half = 40.0 * 0.5_f64.log10();
+        let pct = db_to_mpv_volume_pct(db_half);
+        let acoustic_gain = (pct / 100.0).powi(3);
+        assert!((acoustic_gain - 0.25).abs() < 1e-6, "got gain {acoustic_gain}");
     }
 }

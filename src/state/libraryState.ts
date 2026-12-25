@@ -1,0 +1,301 @@
+/**
+ * @file Pure library-tree, playlist-navigation, orphan-pruning, and persistence helpers used by
+ * `useStore.ts`. Kept free of React hooks so transformations stay deterministic and easy to test.
+ */
+import type { FolderTreeDto } from "../lib/tauri";
+import { t, type Lang } from "../theme/i18n";
+import {
+  ACCENT_IDS,
+  DEFAULT_TRACK_TAGS,
+  TAG_KEYS,
+  type AccentId,
+  type AppSettings,
+  type FolderGroup,
+  type PlaybackMode,
+  type PlaybackState,
+  type Playlist,
+  type Track,
+  type TrackTagKey,
+} from "../types/player";
+
+export const STORAGE_KEY = "zeotrope.state.v1";
+
+export interface PersistedState {
+  settings: AppSettings;
+  tracks: Record<string, Track>;
+  folders: FolderGroup[];
+  singleTrackIds: string[];
+  favoriteTrackIds: string[];
+  favoriteFolderIds: string[];
+  playlists: Playlist[];
+  activePlaylistId: string;
+  volume: number;
+  mode: PlaybackMode;
+}
+
+function detectDefaultLang(): Lang {
+  if (typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("zh")) {
+    return "zh";
+  }
+  return "en";
+}
+
+function defaultSettings(): AppSettings {
+  return {
+    theme: "light",
+    accent: "orange",
+    bgImagePath: null,
+    bgOpacity: 18,
+    bgBlur: 0,
+    lang: detectDefaultLang(),
+    waveformEnabled: true,
+    rowWidth: "full",
+    rowHeight: "medium",
+    enabledTags: [...DEFAULT_TRACK_TAGS],
+    uiScale: 1,
+    sidebarWidth: 268,
+    sidebarCollapsed: false,
+  };
+}
+
+export function makeId(prefix: string): string {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/** Flattens all track IDs under a folder node (depth-first: subfolders first, then direct tracks). */
+export function collectFolderTrackIds(folder: FolderGroup): string[] {
+  const out: string[] = [];
+  if (folder.subfolders) {
+    for (const sub of folder.subfolders) {
+      out.push(...collectFolderTrackIds(sub));
+    }
+  }
+  out.push(...folder.trackIds);
+  return out;
+}
+
+export function normalizePathKey(p: string): string {
+  return p.replace(/[\\/]+$/, "").toLowerCase();
+}
+
+export function buildFolderGroup(
+  dto: FolderTreeDto,
+  existingByPath?: Map<string, FolderGroup>,
+): FolderGroup {
+  const existing = existingByPath?.get(normalizePathKey(dto.path));
+  return {
+    id: existing?.id ?? makeId("fld"),
+    name: dto.name,
+    path: dto.path,
+    trackIds: dto.trackIds,
+    subfolders:
+      dto.subfolders.length > 0
+        ? dto.subfolders.map((sub) => buildFolderGroup(sub, existingByPath))
+        : undefined,
+  };
+}
+
+export function indexFoldersByPath(list: FolderGroup[], out: Map<string, FolderGroup>): void {
+  for (const f of list) {
+    out.set(normalizePathKey(f.path), f);
+    if (f.subfolders) indexFoldersByPath(f.subfolders, out);
+  }
+}
+
+export function collectAllFolderIds(list: FolderGroup[], out: Set<string>): void {
+  for (const f of list) {
+    out.add(f.id);
+    if (f.subfolders) collectAllFolderIds(f.subfolders, out);
+  }
+}
+
+export function collectRemovedFolderIds(list: FolderGroup[], targetId: string, out: Set<string>): void {
+  for (const f of list) {
+    if (f.id === targetId) {
+      const mark = (node: FolderGroup) => {
+        out.add(node.id);
+        node.subfolders?.forEach(mark);
+      };
+      mark(f);
+      return;
+    }
+    if (f.subfolders) collectRemovedFolderIds(f.subfolders, targetId, out);
+  }
+}
+
+export function removeFolderInTree(list: FolderGroup[], targetId: string): FolderGroup[] {
+  const out: FolderGroup[] = [];
+  for (const f of list) {
+    if (f.id === targetId) continue;
+    const nextSubs = f.subfolders ? removeFolderInTree(f.subfolders, targetId) : undefined;
+    const cleanedSubs = nextSubs && nextSubs.length > 0 ? nextSubs : undefined;
+    if (f.subfolders && !cleanedSubs && f.trackIds.length === 0) continue;
+    out.push(cleanedSubs === f.subfolders ? f : { ...f, subfolders: cleanedSubs });
+  }
+  return out;
+}
+
+export function removeTrackInTree(list: FolderGroup[], folderId: string, trackId: string): FolderGroup[] {
+  return list.map((f) => {
+    if (f.id === folderId) {
+      return { ...f, trackIds: f.trackIds.filter((id) => id !== trackId) };
+    }
+    if (f.subfolders) {
+      return { ...f, subfolders: removeTrackInTree(f.subfolders, folderId, trackId) };
+    }
+    return f;
+  });
+}
+
+export function collectReferencedTrackIds(
+  folders: FolderGroup[],
+  singleTrackIds: string[],
+  playlists: Playlist[],
+  currentTrackId: string | null,
+): Set<string> {
+  const refs = new Set<string>();
+  for (const f of folders) {
+    for (const id of collectFolderTrackIds(f)) refs.add(id);
+  }
+  for (const id of singleTrackIds) refs.add(id);
+  for (const pl of playlists) {
+    for (const id of pl.trackIds) refs.add(id);
+  }
+  if (currentTrackId) refs.add(currentTrackId);
+  return refs;
+}
+
+export function pruneTrackRecord(
+  tracks: Record<string, Track>,
+  keepIds: Set<string>,
+): Record<string, Track> {
+  let changed = false;
+  for (const id of Object.keys(tracks)) {
+    if (!keepIds.has(id)) {
+      changed = true;
+      break;
+    }
+  }
+  if (!changed) return tracks;
+  const next: Record<string, Track> = {};
+  for (const [id, tr] of Object.entries(tracks)) {
+    if (keepIds.has(id)) next[id] = tr;
+  }
+  return next;
+}
+
+export function stripTransientTrackUrls(tracks: Record<string, Track>): Record<string, Track> {
+  const out: Record<string, Track> = {};
+  for (const [id, tr] of Object.entries(tracks)) {
+    if (tr.coverUrl !== undefined) {
+      const { coverUrl: _omit, ...rest } = tr;
+      out[id] = rest;
+    } else {
+      out[id] = tr;
+    }
+  }
+  return out;
+}
+
+/** Resolves the playlist currently driving playback, falling back to `activePlaylist`. */
+export function resolvePlayingPlaylist(
+  playlists: Playlist[],
+  activePlaylist: Playlist,
+  currentPlaylistId: string | null,
+): Playlist {
+  return (currentPlaylistId && playlists.find((p) => p.id === currentPlaylistId)) || activePlaylist;
+}
+
+/** Computes the next track index within `playlist` honoring sequential/shuffle modes and `dir`. */
+export function pickNextPlaylistIndex(
+  playlist: Playlist,
+  playback: PlaybackState,
+  dir: 1 | -1,
+): number | null {
+  const ids = playlist.trackIds;
+  if (ids.length === 0) return null;
+  const curIdx =
+    playback.currentPlaylistId === playlist.id &&
+    playback.currentPlaylistIndex !== null &&
+    playback.currentPlaylistIndex < ids.length
+      ? playback.currentPlaylistIndex
+      : playback.currentTrackId
+        ? ids.indexOf(playback.currentTrackId)
+        : -1;
+
+  if (playback.mode === "shuffle" && ids.length > 1) {
+    let rand = Math.floor(Math.random() * ids.length);
+    if (rand === curIdx) rand = (rand + 1) % ids.length;
+    return rand;
+  }
+  return curIdx === -1 ? (dir > 0 ? 0 : ids.length - 1) : (curIdx + dir + ids.length) % ids.length;
+}
+
+/** Loads and validates persisted state from `localStorage`, falling back safely on corruption. */
+export function loadInitialState(): PersistedState {
+  const settings = defaultSettings();
+  const defaultPlId = "pl_default";
+  const fallback: PersistedState = {
+    settings,
+    tracks: {},
+    folders: [],
+    singleTrackIds: [],
+    favoriteTrackIds: [],
+    favoriteFolderIds: [],
+    playlists: [{ id: defaultPlId, name: t(settings.lang, "defaultPlaylist"), trackIds: [] }],
+    activePlaylistId: defaultPlId,
+    volume: 0.78,
+    mode: "sequential",
+  };
+
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<PersistedState>;
+    const mergedSettings: AppSettings = {
+      ...settings,
+      ...(parsed.settings ?? {}),
+      accent: ACCENT_IDS.includes(parsed.settings?.accent as AccentId)
+        ? (parsed.settings!.accent as AccentId)
+        : "orange",
+      bgImagePath: parsed.settings?.bgImagePath ?? null,
+      bgImageUrl: undefined,
+      bgOpacity:
+        typeof parsed.settings?.bgOpacity === "number"
+          ? Math.max(0, Math.min(40, parsed.settings.bgOpacity))
+          : 18,
+      bgBlur:
+        typeof parsed.settings?.bgBlur === "number"
+          ? Math.max(0, Math.min(20, parsed.settings.bgBlur))
+          : 0,
+      sidebarWidth: Math.max(200, Math.min(420, parsed.settings?.sidebarWidth ?? 268)),
+      enabledTags: Array.isArray(parsed.settings?.enabledTags)
+        ? parsed.settings!.enabledTags.filter((k): k is TrackTagKey => TAG_KEYS.includes(k as TrackTagKey))
+        : [...DEFAULT_TRACK_TAGS],
+    };
+    const playlists =
+      Array.isArray(parsed.playlists) && parsed.playlists.length > 0
+        ? parsed.playlists
+        : fallback.playlists;
+    const activePlaylistId = playlists.some((p) => p.id === parsed.activePlaylistId)
+      ? parsed.activePlaylistId!
+      : playlists[0].id;
+    return {
+      settings: mergedSettings,
+      tracks: parsed.tracks ?? {},
+      folders: Array.isArray(parsed.folders) ? parsed.folders : [],
+      singleTrackIds: Array.isArray(parsed.singleTrackIds) ? parsed.singleTrackIds : [],
+      favoriteTrackIds: Array.isArray(parsed.favoriteTrackIds) ? parsed.favoriteTrackIds : [],
+      favoriteFolderIds: Array.isArray(parsed.favoriteFolderIds) ? parsed.favoriteFolderIds : [],
+      playlists,
+      activePlaylistId,
+      volume: typeof parsed.volume === "number" ? Math.max(0, Math.min(1, parsed.volume)) : 0.78,
+      mode:
+        parsed.mode === "repeat_one" || parsed.mode === "shuffle" || parsed.mode === "sequential"
+          ? parsed.mode
+          : "sequential",
+    };
+  } catch {
+    return fallback;
+  }
+}
