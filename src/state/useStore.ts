@@ -27,6 +27,7 @@ import {
   type PlaybackMode,
   type PlaybackState,
   type Playlist,
+  type PlaylistViewMode,
   type RowHeightMode,
   type RowWidthMode,
   type Track,
@@ -254,6 +255,11 @@ export function useZeotropeStore() {
   );
   const toggleWaveform = useCallback(
     () => setSettings((s) => ({ ...s, waveformEnabled: !s.waveformEnabled })),
+    [],
+  );
+  const setPlaylistViewMode = useCallback(
+    (playlistViewMode: PlaylistViewMode) =>
+      setSettings((s) => ({ ...s, playlistViewMode })),
     [],
   );
   const setRowWidth = useCallback(
@@ -588,13 +594,18 @@ export function useZeotropeStore() {
     [pruneOrphans],
   );
 
+  const appendToPlaylist = useCallback((playlistId: string, trackIds: string[]) => {
+    if (trackIds.length === 0) return;
+    setPlaylists((prev) =>
+      prev.map((pl) => (pl.id === playlistId ? { ...pl, trackIds: [...pl.trackIds, ...trackIds] } : pl)),
+    );
+  }, []);
+
   const appendToActivePlaylist = useCallback(
     (trackIds: string[]) => {
-      setPlaylists((prev) =>
-        prev.map((pl) => (pl.id === activePlaylistId ? { ...pl, trackIds: [...pl.trackIds, ...trackIds] } : pl)),
-      );
+      appendToPlaylist(activePlaylistId, trackIds);
     },
-    [activePlaylistId],
+    [activePlaylistId, appendToPlaylist],
   );
 
   const dedupePlaylist = useCallback(
@@ -954,6 +965,7 @@ export function useZeotropeStore() {
     setBgOpacity,
     setBgBlur,
     toggleWaveform,
+    setPlaylistViewMode,
     setRowWidth,
     setRowHeight,
     toggleTag,
@@ -976,6 +988,7 @@ export function useZeotropeStore() {
     createPlaylist,
     renamePlaylist,
     deletePlaylist,
+    appendToPlaylist,
     appendToActivePlaylist,
     dedupePlaylist,
     removeFromActivePlaylist,

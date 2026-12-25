@@ -1,9 +1,11 @@
 /**
- * @file Main playlist track list with customizable row width/height, dynamic audio tag pills,
- * context menus, and pointer-driven drag-to-reorder with edge auto-scroll and UI-scale support.
+ * @file Main playlist view supporting both detailed row list mode (customizable width/height,
+ * dynamic audio tag pills) and minimalist gallery appreciation mode (large cover art with
+ * left-aligned title & artist/composer only), plus pointer-driven drag-to-reorder.
  */
 import { useEffect, useRef, useState } from "react";
 import { buildTrackTags, formatTime } from "../lib/format";
+import { backend } from "../lib/tauri";
 import { t } from "../theme/i18n";
 import {
   IconClose,
@@ -11,7 +13,7 @@ import {
   IconFolderOutline,
   IconHeart,
   IconMusicNote,
-  IconTrash,
+  IconPlus,
 } from "../theme/icons";
 import type { ContextMenuEntry, Track } from "../types/player";
 import type { ZeotropeStore } from "../state/useStore";
@@ -29,15 +31,24 @@ interface DragState {
   lineTop: number;
   lineLeft: number;
   lineWidth: number;
+  lineHeight: number;
+  vertical: boolean;
   track: Track;
 }
 
 export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
-  const { activePlaylist, tracks, settings, playback, favoriteTrackIds } = store;
+  const { activePlaylist, playlists, tracks, settings, playback, favoriteTrackIds } = store;
   const lang = settings.lang;
+  const isGallery = settings.playlistViewMode === "gallery";
   const containerRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const dragCandidateRef = useRef<{ idx: number; startY: number; active: boolean; track: Track } | null>(null);
+  const dragCandidateRef = useRef<{
+    idx: number;
+    startX: number;
+    startY: number;
+    active: boolean;
+    track: Track;
+  } | null>(null);
   const dragCleanupRef = useRef<(() => void) | null>(null);
   const suppressNextClickRef = useRef(false);
   const autoScrollRef = useRef<number | null>(null);
@@ -66,10 +77,51 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
     };
   }, []);
 
-  const computeInsertPos = (clientY: number) => {
+  const computeInsertPos = (clientX: number, clientY: number) => {
     const len = activePlaylist.trackIds.length;
-    if (len === 0) return { insertIdx: 0, lineTop: 0, lineLeft: 0, lineWidth: 0 };
+    if (len === 0) {
+      return { insertIdx: 0, lineTop: 0, lineLeft: 0, lineWidth: 0, lineHeight: 0, vertical: isGallery };
+    }
     const scale = settings.uiScale || 1;
+
+    if (isGallery) {
+      // 2D grid hit-test: match card row by vertical distance, then left/right half by clientX
+      let bestIdx = len - 1;
+      let bestRect: DOMRect | null = null;
+      let bestDist = Infinity;
+
+      for (let i = 0; i < len; i++) {
+        const el = rowRefs.current[i];
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        const dy = clientY >= r.top && clientY <= r.bottom ? 0 : Math.abs(clientY - cy);
+        const dx = Math.abs(clientX - cx);
+        const score = dy * 4 + dx;
+        if (score < bestDist) {
+          bestDist = score;
+          bestIdx = i;
+          bestRect = r;
+        }
+      }
+
+      if (!bestRect) {
+        return { insertIdx: len, lineTop: 0, lineLeft: 0, lineWidth: 0, lineHeight: 0, vertical: true };
+      }
+      const after = clientX > bestRect.left + bestRect.width / 2;
+      const insertIdx = after ? bestIdx + 1 : bestIdx;
+      const edgeX = after ? bestRect.right + 4 : bestRect.left - 4;
+      return {
+        insertIdx,
+        lineTop: (bestRect.top + 8) / scale,
+        lineLeft: edgeX / scale,
+        lineWidth: 2,
+        lineHeight: Math.max(24, (bestRect.height - 16) / scale),
+        vertical: true,
+      };
+    }
+
     let insertIdx = len;
     let lineTop = 0;
     let lineLeft = 0;
@@ -79,18 +131,17 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
       const el = rowRefs.current[i];
       if (!el) continue;
       const r = el.getBoundingClientRect();
-      // Convert viewport coordinates into .app-scale-root's unscaled CSS coordinate space
       lineLeft = (r.left + 8) / scale;
       lineWidth = (r.width - 16) / scale;
       const mid = r.top + r.height / 2;
       if (clientY < mid) {
         insertIdx = i;
         lineTop = r.top / scale;
-        return { insertIdx, lineTop, lineLeft, lineWidth };
+        return { insertIdx, lineTop, lineLeft, lineWidth, lineHeight: 2, vertical: false };
       }
       lineTop = r.bottom / scale;
     }
-    return { insertIdx, lineTop, lineLeft, lineWidth };
+    return { insertIdx, lineTop, lineLeft, lineWidth, lineHeight: 2, vertical: false };
   };
 
   const handleRowPointerDown = (e: React.PointerEvent<HTMLDivElement>, idx: number, tr: Track) => {
@@ -98,7 +149,7 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
     if ((e.target as HTMLElement).closest("button")) return;
     dragCleanupRef.current?.();
     suppressNextClickRef.current = false;
-    dragCandidateRef.current = { idx, startY: e.clientY, active: false, track: tr };
+    dragCandidateRef.current = { idx, startX: e.clientX, startY: e.clientY, active: false, track: tr };
     const scale = settings.uiScale || 1;
     let lastClientX = e.clientX;
     let lastClientY = e.clientY;
@@ -106,15 +157,17 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
     const updateDragOverlay = () => {
       const cand = dragCandidateRef.current;
       if (!cand?.active) return;
-      const { insertIdx, lineTop, lineLeft, lineWidth } = computeInsertPos(lastClientY);
+      const pos = computeInsertPos(lastClientX, lastClientY);
       setDrag({
         fromIdx: cand.idx,
-        insertIdx,
+        insertIdx: pos.insertIdx,
         clientX: lastClientX / scale,
         clientY: lastClientY / scale,
-        lineTop,
-        lineLeft,
-        lineWidth,
+        lineTop: pos.lineTop,
+        lineLeft: pos.lineLeft,
+        lineWidth: pos.lineWidth,
+        lineHeight: pos.lineHeight,
+        vertical: pos.vertical,
         track: cand.track,
       });
     };
@@ -124,7 +177,10 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
       if (!cand) return;
       lastClientX = ev.clientX;
       lastClientY = ev.clientY;
-      if (!cand.active && Math.abs(ev.clientY - cand.startY) >= 5) {
+      const dist = isGallery
+        ? Math.hypot(ev.clientX - cand.startX, ev.clientY - cand.startY)
+        : Math.abs(ev.clientY - cand.startY);
+      if (!cand.active && dist >= 6) {
         cand.active = true;
         suppressNextClickRef.current = true;
       }
@@ -165,7 +221,7 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
       const cand = dragCandidateRef.current;
       dragCandidateRef.current = null;
       if (cand?.active) {
-        const { insertIdx } = computeInsertPos(ev.clientY);
+        const { insertIdx } = computeInsertPos(ev.clientX, ev.clientY);
         store.reorderActivePlaylist(cand.idx, insertIdx);
       }
       setDrag(null);
@@ -209,6 +265,33 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
     ]);
   };
 
+  const openTrackMenu = (e: React.MouseEvent, tr: Track) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const otherPlaylists = playlists.filter((p) => p.id !== activePlaylist.id);
+    const items: ContextMenuEntry[] = [];
+    if (otherPlaylists.length > 0) {
+      items.push({
+        id: "add-to-playlist",
+        label: t(lang, "menuAddToOtherPlaylist"),
+        icon: <IconPlus size={14} />,
+        children: otherPlaylists.map((pl) => ({
+          id: `add_pl_${pl.id}`,
+          label: pl.name,
+          onClick: () => store.appendToPlaylist(pl.id, [tr.id]),
+        })),
+      });
+    }
+    items.push({
+      id: "reveal",
+      label: t(lang, "menuRevealInFolder"),
+      icon: <IconFolderOutline size={14} />,
+      separatorBefore: items.length > 0,
+      onClick: () => void backend.revealInFileManager(tr.path),
+    });
+    onContextMenu(e.clientX, e.clientY, items);
+  };
+
   return (
     <div
       ref={containerRef}
@@ -228,6 +311,83 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
               {t(lang, "menuAddFiles")}
             </button>
           </div>
+        </div>
+      ) : isGallery ? (
+        <div className={`playlist-gallery width-${settings.rowWidth} height-${settings.rowHeight}`}>
+          {activePlaylist.trackIds.map((id, idx) => {
+            const tr = tracks[id];
+            if (!tr) return null;
+            const isPlaying =
+              playback.currentPlaylistId === activePlaylist.id &&
+              playback.currentPlaylistIndex !== null
+                ? playback.currentPlaylistIndex === idx
+                : false;
+            const isFav = favoriteTrackIds.includes(id);
+            return (
+              <div
+                key={`${activePlaylist.id}_${id}_${idx}`}
+                ref={(el) => {
+                  rowRefs.current[idx] = el;
+                }}
+                className={`gallery-card${isPlaying ? " playing" : ""}${
+                  drag?.fromIdx === idx ? " dragging-source" : ""
+                }`}
+                onPointerDown={(e) => handleRowPointerDown(e, idx, tr)}
+                onClick={() => {
+                  if (suppressNextClickRef.current) {
+                    suppressNextClickRef.current = false;
+                    return;
+                  }
+                  if (!drag) store.playTrack(id, { playlistId: activePlaylist.id, index: idx });
+                }}
+                onContextMenu={(e) => openTrackMenu(e, tr)}
+              >
+                <div
+                  className="gallery-art-wrap"
+                  onClick={(e) => {
+                    if (!suppressNextClickRef.current && isPlaying && !drag) {
+                      e.stopPropagation();
+                      store.setZoetropeOpen(true);
+                    }
+                  }}
+                >
+                  {tr.coverUrl ? (
+                    <img src={tr.coverUrl} alt={tr.title} draggable={false} />
+                  ) : (
+                    <IconDiscPlaceholder size={48} />
+                  )}
+
+                  <button
+                    type="button"
+                    className="gallery-corner-btn remove"
+                    title={t(lang, "tipRemove")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      store.removeFromActivePlaylist(idx);
+                    }}
+                  >
+                    <IconClose size={11} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`gallery-corner-btn heart${isFav ? " visible-fav" : ""}`}
+                    title={t(lang, isFav ? "tipUnfav" : "tipFav")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      store.toggleFavoriteTrack(id);
+                    }}
+                  >
+                    <IconHeart size={13} filled={isFav} />
+                  </button>
+                </div>
+
+                <div className="gallery-caption">
+                  <span className="gallery-title">{tr.title}</span>
+                  <span className="gallery-artist">{tr.artist}</span>
+                </div>
+              </div>
+            );
+          })}
         </div>
       ) : (
         <div className={`playlist-inner width-${settings.rowWidth}`}>
@@ -258,39 +418,7 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
                   }
                   if (!drag) store.playTrack(id, { playlistId: activePlaylist.id, index: idx });
                 }}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onContextMenu(e.clientX, e.clientY, [
-                    {
-                      id: "play",
-                      label: t(lang, "menuPlayNow"),
-                      onClick: () => store.playTrack(id, { playlistId: activePlaylist.id, index: idx }),
-                    },
-                    {
-                      id: "zoetrope",
-                      label: t(lang, "menuOpenZoetrope"),
-                      onClick: () => {
-                        if (!isPlaying) store.playTrack(id, { playlistId: activePlaylist.id, index: idx });
-                        store.setZoetropeOpen(true);
-                      },
-                    },
-                    {
-                      id: "fav",
-                      label: t(lang, isFav ? "tipUnfav" : "tipFav"),
-                      icon: <IconHeart size={14} filled={isFav} />,
-                      onClick: () => store.toggleFavoriteTrack(id),
-                    },
-                    {
-                      id: "remove",
-                      label: t(lang, "menuRemoveFromLib"),
-                      danger: true,
-                      separatorBefore: true,
-                      icon: <IconTrash size={14} />,
-                      onClick: () => store.removeFromActivePlaylist(idx),
-                    },
-                  ]);
-                }}
+                onContextMenu={(e) => openTrackMenu(e, tr)}
               >
                 {/* Left actions: [×] [♥] before cover */}
                 <div className="track-actions-left">
@@ -364,12 +492,16 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
         </div>
       )}
 
-      {/* Drag insertion orange line + dot + floating card */}
+      {/* Drag insertion indicator + floating card */}
       {drag && (
         <>
           <div
-            className="drag-insert-line"
-            style={{ top: drag.lineTop, left: drag.lineLeft, width: drag.lineWidth }}
+            className={`drag-insert-line${drag.vertical ? " vertical" : ""}`}
+            style={
+              drag.vertical
+                ? { top: drag.lineTop, left: drag.lineLeft, height: drag.lineHeight }
+                : { top: drag.lineTop, left: drag.lineLeft, width: drag.lineWidth }
+            }
           />
           <div
             className="drag-ghost-card"

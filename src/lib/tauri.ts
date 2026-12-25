@@ -148,6 +148,7 @@ export const backend = {
     invokeSafe<void>("player_set_volume", { volumeDb, muted }),
   getWaveform: (path: string) => invokeSafe<number[] | null>("get_waveform_peaks", { path }),
   getLyrics: (path: string) => invokeSafe<LyricLine[]>("get_track_lyrics", { path }),
+  revealInFileManager: (path: string) => invokeSafe<void>("reveal_in_file_manager", { path }),
   prepareBackground: (path: string) => invokeSafe<string>("prepare_background_image", { path }),
   saveBackgroundData: (sourcePath: string, bytes: number[]) =>
     invokeSafe<string>("save_background_data", { sourcePath, bytes }),

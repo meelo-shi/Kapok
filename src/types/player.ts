@@ -11,6 +11,7 @@ export const ACCENT_IDS: AccentId[] = ["orange", "sage", "slate", "rose", "plum"
 export type PlaybackMode = "sequential" | "repeat_one" | "shuffle";
 export type RowWidthMode = "short" | "medium" | "full";
 export type RowHeightMode = "short" | "medium" | "tall";
+export type PlaylistViewMode = "list" | "gallery";
 export type UiScale = 0.85 | 1 | 1.15 | 1.3;
 
 export const TAG_KEYS = [
@@ -90,6 +91,7 @@ export interface AppSettings {
   bgBlur: number; // 0..20 (px)
   lang: Lang;
   waveformEnabled: boolean;
+  playlistViewMode: PlaylistViewMode;
   rowWidth: RowWidthMode;
   rowHeight: RowHeightMode;
   enabledTags: TrackTagKey[];
@@ -105,5 +107,6 @@ export interface ContextMenuEntry {
   disabled?: boolean;
   separatorBefore?: boolean;
   icon?: ReactNode;
-  onClick: () => void;
+  children?: ContextMenuEntry[];
+  onClick?: () => void;
 }

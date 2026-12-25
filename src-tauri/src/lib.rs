@@ -89,6 +89,43 @@ async fn get_track_lyrics(path: String) -> Result<Vec<LyricLine>, String> {
         .map_err(|e| format!("lyrics join error: {e}"))
 }
 
+#[tauri::command]
+fn reveal_in_file_manager(path: String) -> Result<(), String> {
+    let target = Path::new(&path);
+    if !target.exists() {
+        return Err("Target file does not exist".into());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        // Pass exact raw_arg so Windows Explorer handles spaces and commas cleanly.
+        let clean = path.replace('/', "\\").replace('"', "");
+        std::process::Command::new("explorer.exe")
+            .raw_arg(format!("/select,\"{clean}\""))
+            .spawn()
+            .map_err(|e| format!("Failed to open Explorer: {e}"))?;
+        return Ok(());
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let dir = if target.is_dir() {
+            target
+        } else {
+            target.parent().unwrap_or(target)
+        };
+        std::process::Command::new("xdg-open")
+            .arg(dir)
+            .spawn()
+            .map_err(|e| format!("Failed to open file manager: {e}"))?;
+        return Ok(());
+    }
+
+    #[allow(unreachable_code)]
+    Err("Unsupported platform".into())
+}
+
 /// Copies a user-selected background image into the app cache directory using a
 /// `(path, size, mtime)` content key, reusing an existing downscaled `_1920.jpg` when present.
 #[tauri::command]
@@ -216,6 +253,7 @@ pub fn run() {
             scan_paths,
             get_waveform_peaks,
             get_track_lyrics,
+            reveal_in_file_manager,
             prepare_background_image,
             save_background_data,
         ])

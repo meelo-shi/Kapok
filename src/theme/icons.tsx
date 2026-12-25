@@ -345,3 +345,14 @@ export function IconImage({ size = 15 }: IconProps) {
     </svg>
   );
 }
+
+export function IconGalleryGrid({ size = 15 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+      <rect x="3" y="3" width="5.8" height="5.8" rx="1.4" />
+      <rect x="11.2" y="3" width="5.8" height="5.8" rx="1.4" />
+      <rect x="3" y="11.2" width="5.8" height="5.8" rx="1.4" />
+      <rect x="11.2" y="11.2" width="5.8" height="5.8" rx="1.4" />
+    </svg>
+  );
+}

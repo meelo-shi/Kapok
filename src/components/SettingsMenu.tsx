@@ -8,6 +8,7 @@ import {
   IconCheck,
   IconChevronRight,
   IconFolderOutline,
+  IconGalleryGrid,
   IconGlobe,
   IconImage,
   IconMusicNote,
@@ -24,7 +25,7 @@ import {
 import { ACCENT_IDS, TAG_KEYS, type AccentId, type TrackTagKey, type UiScale } from "../types/player";
 import type { ZeotropeStore } from "../state/useStore";
 
-type SubmenuId = "accent" | "background" | "rowWidth" | "rowHeight" | "trackTags" | "uiScale" | "lang" | null;
+type SubmenuId = "accent" | "background" | "rowWidth" | "rowHeight" | "trackTags" | "uiScale" | null;
 
 const ACCENT_META: Record<AccentId, { label: I18nKey; light: string; dark: string }> = {
   orange: { label: "accentOrange", light: "#e88a2e", dark: "#f09336" },
@@ -212,10 +213,12 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
       <div
         ref={menuRef}
         className="floating-menu"
-        style={{ left: menuPos.left, top: menuPos.top, width: 236 }}
+        style={{ left: menuPos.left, top: menuPos.top, width: 248 }}
         onMouseDown={(e) => e.stopPropagation()}
         onWheel={(e) => e.stopPropagation()}
       >
+        <div className="menu-section-label">{t(lang, "secAppearance")}</div>
+
         <button
           type="button"
           className="menu-item"
@@ -228,6 +231,49 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
             <span className="switch-knob" />
           </span>
         </button>
+
+        {renderSubTrigger(
+          "accent",
+          <IconPalette size={15} />,
+          t(lang, "menuAccent"),
+          <span className="accent-dot" style={{ backgroundColor: activeAccentDot }} />,
+        )}
+        {renderSubTrigger("background", <IconImage size={15} />, t(lang, "menuBackground"), bgBadge)}
+
+        <div className="menu-sep" />
+        <div className="menu-section-label">{t(lang, "secView")}</div>
+
+        <div className="menu-item menu-item-static" onMouseEnter={scheduleSubClose}>
+          <IconGalleryGrid size={15} />
+          <span className="menu-item-label">{t(lang, "menuViewMode")}</span>
+          <div className="segmented-toggle" role="radiogroup" aria-label={t(lang, "menuViewMode")}>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={settings.playlistViewMode === "list"}
+              className={`seg-opt${settings.playlistViewMode === "list" ? " active" : ""}`}
+              onClick={() => store.setPlaylistViewMode("list")}
+            >
+              {t(lang, "viewModeList")}
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={settings.playlistViewMode === "gallery"}
+              className={`seg-opt${settings.playlistViewMode === "gallery" ? " active" : ""}`}
+              onClick={() => store.setPlaylistViewMode("gallery")}
+            >
+              {t(lang, "viewModeGallery")}
+            </button>
+          </div>
+        </div>
+
+        {renderSubTrigger("rowWidth", <IconRowWidth size={15} />, t(lang, "menuRowWidth"), rowWidthBadge)}
+        {renderSubTrigger("rowHeight", <IconRowHeight size={15} />, t(lang, "menuRowHeight"), rowHeightBadge)}
+        {renderSubTrigger("trackTags", <IconTag size={15} />, t(lang, "menuTrackTags"), tagBadge)}
+
+        <div className="menu-sep" />
+        <div className="menu-section-label">{t(lang, "secGeneral")}</div>
 
         <button
           type="button"
@@ -243,24 +289,39 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
         </button>
 
         {renderSubTrigger(
-          "accent",
-          <IconPalette size={15} />,
-          t(lang, "menuAccent"),
-          <span className="accent-dot" style={{ backgroundColor: activeAccentDot }} />,
-        )}
-        {renderSubTrigger("background", <IconImage size={15} />, t(lang, "menuBackground"), bgBadge)}
-        {renderSubTrigger("rowWidth", <IconRowWidth size={15} />, t(lang, "menuRowWidth"), rowWidthBadge)}
-        {renderSubTrigger("rowHeight", <IconRowHeight size={15} />, t(lang, "menuRowHeight"), rowHeightBadge)}
-        {renderSubTrigger("trackTags", <IconTag size={15} />, t(lang, "menuTrackTags"), tagBadge)}
-        {renderSubTrigger(
           "uiScale",
           <IconScale size={15} />,
           t(lang, "menuZoom"),
           `${Math.round(settings.uiScale * 100)}%`,
         )}
-        {renderSubTrigger("lang", <IconGlobe size={15} />, t(lang, "menuLang"), lang === "zh" ? "中文" : "EN")}
+
+        <div className="menu-item menu-item-static" onMouseEnter={scheduleSubClose}>
+          <IconGlobe size={15} />
+          <span className="menu-item-label">{t(lang, "menuLang")}</span>
+          <div className="segmented-toggle" role="radiogroup" aria-label={t(lang, "menuLang")}>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={lang === "zh"}
+              className={`seg-opt${lang === "zh" ? " active" : ""}`}
+              onClick={() => store.setLang("zh")}
+            >
+              中文
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={lang === "en"}
+              className={`seg-opt${lang === "en" ? " active" : ""}`}
+              onClick={() => store.setLang("en")}
+            >
+              EN
+            </button>
+          </div>
+        </div>
 
         <div className="menu-sep" />
+        <div className="menu-section-label">{t(lang, "secLibrary")}</div>
 
         <button
           type="button"
@@ -446,16 +507,6 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
             />
           )}
 
-          {openSub === "lang" && (
-            <ChoiceList
-              activeValue={lang}
-              onSelect={store.setLang}
-              options={[
-                { value: "zh", label: "简体中文" },
-                { value: "en", label: "English" },
-              ]}
-            />
-          )}
         </div>
       )}
     </div>

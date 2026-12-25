@@ -49,6 +49,7 @@ function defaultSettings(): AppSettings {
     bgBlur: 0,
     lang: detectDefaultLang(),
     waveformEnabled: true,
+    playlistViewMode: "list",
     rowWidth: "full",
     rowHeight: "medium",
     enabledTags: [...DEFAULT_TRACK_TAGS],
@@ -268,6 +269,8 @@ export function loadInitialState(): PersistedState {
         typeof parsed.settings?.bgBlur === "number"
           ? Math.max(0, Math.min(20, parsed.settings.bgBlur))
           : 0,
+      playlistViewMode:
+        parsed.settings?.playlistViewMode === "gallery" ? "gallery" : "list",
       sidebarWidth: Math.max(200, Math.min(420, parsed.settings?.sidebarWidth ?? 268)),
       enabledTags: Array.isArray(parsed.settings?.enabledTags)
         ? parsed.settings!.enabledTags.filter((k): k is TrackTagKey => TAG_KEYS.includes(k as TrackTagKey))

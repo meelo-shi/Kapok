@@ -266,6 +266,13 @@ fn read_track_meta(path: &Path, cache_dir: &Path) -> TrackDto {
             if let Some(v) = tag.artist() {
                 artist = v.trim().to_string();
             }
+            if artist.is_empty() {
+                if let Some(comp) = tag.get_string(&ItemKey::Composer) {
+                    if !comp.trim().is_empty() {
+                        artist = comp.trim().to_string();
+                    }
+                }
+            }
             if let Some(v) = tag.album() {
                 album = v.trim().to_string();
             }
