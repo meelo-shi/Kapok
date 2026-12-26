@@ -20,6 +20,7 @@ import {
   IconSunMoon,
   IconTag,
   IconTrash,
+  IconTray,
   IconWave,
 } from "../theme/icons";
 import { ACCENT_IDS, TAG_KEYS, type AccentId, type TrackTagKey, type UiScale } from "../types/player";
@@ -216,6 +217,7 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
         style={{ left: menuPos.left, top: menuPos.top, width: 248 }}
         onMouseDown={(e) => e.stopPropagation()}
         onWheel={(e) => e.stopPropagation()}
+        onScroll={() => setOpenSub(null)}
       >
         <div className="menu-section-label">{t(lang, "secAppearance")}</div>
 
@@ -284,6 +286,19 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
           <IconWave size={15} />
           <span className="menu-item-label">{t(lang, "menuWaveform")}</span>
           <span className={`switch-pill${settings.waveformEnabled ? " on" : ""}`}>
+            <span className="switch-knob" />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="menu-item"
+          onMouseEnter={scheduleSubClose}
+          onClick={store.toggleCloseToTray}
+        >
+          <IconTray size={15} />
+          <span className="menu-item-label">{t(lang, "menuCloseToTray")}</span>
+          <span className={`switch-pill${settings.closeToTray ? " on" : ""}`}>
             <span className="switch-knob" />
           </span>
         </button>

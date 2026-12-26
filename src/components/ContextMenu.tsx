@@ -1,3 +1,7 @@
+/**
+ * @file Viewport-clamped floating context menu with cascading submenu support,
+ * keyboard navigation, backdrop dismissal, and Escape handling.
+ */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { IconChevronRight } from "../theme/icons";
 import type { ContextMenuEntry } from "../types/player";
@@ -39,6 +43,10 @@ export function ContextMenu({ x, y, entries, onClose }: ContextMenuProps) {
     const top = Math.max(8, Math.min(openSub.anchor.top - 6, window.innerHeight - sRect.height - 8));
     setSubPos({ left, top });
   }, [openSub]);
+
+  useEffect(() => {
+    setOpenSub(null);
+  }, [x, y, entries]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -103,11 +111,26 @@ export function ContextMenu({ x, y, entries, onClose }: ContextMenuProps) {
                   if (entry.disabled) return;
                   if (hasSub) {
                     cancelSubClose();
-                    setOpenSub({ entry, anchor: e.currentTarget.getBoundingClientRect() });
+                    setOpenSub((prev) =>
+                      prev?.entry.id === entry.id
+                        ? null
+                        : { entry, anchor: e.currentTarget.getBoundingClientRect() },
+                    );
                     return;
                   }
                   onClose();
                   entry.onClick?.();
+                }}
+                onKeyDown={(e) => {
+                  if (!hasSub || entry.disabled) return;
+                  if (e.key === "ArrowRight") {
+                    e.preventDefault();
+                    cancelSubClose();
+                    setOpenSub({ entry, anchor: e.currentTarget.getBoundingClientRect() });
+                  } else if (e.key === "ArrowLeft") {
+                    e.preventDefault();
+                    setOpenSub(null);
+                  }
                 }}
               >
                 {entry.icon && (

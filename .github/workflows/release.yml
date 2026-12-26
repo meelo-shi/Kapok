@@ -1,0 +1,165 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows (x64 Portable)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Download libmpv-2.dll (shinchiro winbuild)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $headers = @{
+            "User-Agent" = "Kapok-CI"
+            "Authorization" = "Bearer $env:GH_TOKEN"
+          }
+          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest" -Headers $headers
+          $asset = $release.assets | Where-Object { $_.name -match '^mpv-dev-x86_64-(?!v3).*\.7z$' } | Select-Object -First 1
+          if (-not $asset) {
+            $asset = $release.assets | Where-Object { $_.name -match '^mpv-dev-x86_64.*\.7z$' } | Select-Object -First 1
+          }
+          if (-not $asset) { throw "Could not find mpv-dev-x86_64 asset in shinchiro releases" }
+          Write-Host "Downloading $($asset.name)..."
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile mpv-dev.7z -Headers $headers
+          7z e mpv-dev.7z libmpv-2.dll -o"$PWD\mpv-dll" -y | Out-Null
+          if (-not (Test-Path "$PWD\mpv-dll\libmpv-2.dll")) {
+            throw "libmpv-2.dll missing after extraction"
+          }
+
+      - name: Build Kapok (no-bundle)
+        run: npx tauri build --no-bundle
+
+      - name: Package Windows Portable ZIP
+        shell: pwsh
+        run: |
+          $tag = if ($env:GITHUB_REF_NAME -match '^v') { $env:GITHUB_REF_NAME } else { "dev" }
+          $stage = Join-Path $PWD "Kapok-portable-stage"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "src-tauri/target/release/kapok.exe" (Join-Path $stage "Kapok.exe")
+          Copy-Item "mpv-dll/libmpv-2.dll" (Join-Path $stage "libmpv-2.dll")
+          Copy-Item "LICENSE" (Join-Path $stage "LICENSE")
+          if (Test-Path "src-tauri/target/release/WebView2Loader.dll") {
+            Copy-Item "src-tauri/target/release/WebView2Loader.dll" (Join-Path $stage "WebView2Loader.dll")
+          }
+          $zipName = "Kapok-$tag-windows-x64-portable.zip"
+          7z a -tzip $zipName "$stage\*" | Out-Null
+          New-Item -ItemType Directory -Force -Path "out-win" | Out-Null
+          Move-Item $zipName "out-win/$zipName"
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-portable
+          path: out-win/*.zip
+
+  build-linux:
+    name: Build Linux (x64 .deb & .AppImage)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libmpv-dev \
+            libssl-dev
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Kapok (.deb & .AppImage)
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: npx tauri build --bundles deb,appimage
+
+      - name: Collect Linux artifacts
+        run: |
+          mkdir -p out-linux
+          cp src-tauri/target/release/bundle/deb/*.deb out-linux/
+          cp src-tauri/target/release/bundle/appimage/*.AppImage out-linux/
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64-bundles
+          path: out-linux/*
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-linux]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256 checksums
+        working-directory: release-assets
+        run: sha256sum * > SHA256SUMS.txt
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-assets/*
+          body: |
+            ## Kapok ${{ github.ref_name }}
+
+            独立轻量桌面音乐播放器 / Standalone minimalist desktop music player.
+
+            ### 安装与使用 / Downloads
+            - **Windows (x64 Portable)**: 下载 `Kapok-${{ github.ref_name }}-windows-x64-portable.zip`，解压后直接双击 `Kapok.exe` 即可运行（已内置 `libmpv-2.dll`）。
+            - **Linux (x64)**: 提供 `.deb`（依赖系统 `libmpv2`）与 `.AppImage`。

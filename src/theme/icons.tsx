@@ -356,3 +356,13 @@ export function IconGalleryGrid({ size = 15 }: IconProps) {
     </svg>
   );
 }
+
+export function IconTray({ size = 15 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="2.8" y="3.5" width="14.4" height="13" rx="2.2" />
+      <line x1="2.8" y1="12.5" x2="17.2" y2="12.5" />
+      <circle cx="13.8" cy="14.5" r="0.8" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}

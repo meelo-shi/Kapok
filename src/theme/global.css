@@ -855,16 +855,17 @@ input {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: rgba(255, 255, 255, 0.82);
-  backdrop-filter: blur(8px);
+  background: rgba(255, 255, 255, 0.84);
   color: var(--icon-main);
   opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
-  transition: opacity 140ms ease, transform 120ms ease, color 120ms ease, background-color 120ms ease;
+  transition: opacity 140ms ease, visibility 140ms ease, transform 120ms ease, color 120ms ease, background-color 120ms ease;
 }
 
 :root[data-theme="dark"] .gallery-corner-btn {
-  background: rgba(20, 22, 26, 0.74);
+  background: rgba(20, 22, 26, 0.76);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.36);
 }
 
@@ -877,8 +878,12 @@ input {
 }
 
 .gallery-card:hover .gallery-corner-btn,
-.gallery-corner-btn.visible-fav {
+.gallery-corner-btn.visible-fav,
+.gallery-corner-btn:focus-visible {
   opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  backdrop-filter: blur(8px);
 }
 
 .gallery-corner-btn.heart.visible-fav {

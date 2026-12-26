@@ -1,8 +1,10 @@
 /**
  * @file Central React state store for Kapok.
  *
- * Manages library collections, playlists, settings, theme/scale synchronization, debounced
- * `localStorage` persistence, live `libmpv` event subscriptions, and lazy waveform/lyrics loading.
+ * Manages library collections, playlists, settings, theme/scale synchronization, atomic local
+ * file persistence (`state.json` in Tauri with `localStorage` migration/fallback), playback
+ * resume, single-instance external open-with paths, tray events, live `libmpv` subscriptions,
+ * and lazy waveform/lyrics loading.
  * All IPC and cross-state side effects are kept outside React state updater functions.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -45,6 +47,7 @@ import {
   loadInitialState,
   makeId,
   normalizePathKey,
+  parsePersistedState,
   pickNextPlaylistIndex,
   pruneTrackRecord,
   removeFolderInTree,
@@ -77,41 +80,123 @@ export function useZeotropeStore() {
   });
   const [slideDirHint, setSlideDirHint] = useState<{ dir: 1 | -1; at: number }>({ dir: 1, at: 0 });
 
-  const [playback, setPlayback] = useState<PlaybackState>({
-    currentTrackId: null,
-    currentPlaylistId: null,
-    currentPlaylistIndex: null,
-    isPlaying: false,
-    positionSec: 0,
-    durationSec: 0,
-    volume: initial.volume,
-    muted: false,
-    mode: initial.mode,
-    waveformPeaks: null,
+  const [playback, setPlayback] = useState<PlaybackState>(() => {
+    const res = initial.resume;
+    const tr = res ? initial.tracks[res.trackId] : undefined;
+    return {
+      currentTrackId: tr ? tr.id : null,
+      currentPlaylistId: tr ? (res?.playlistId ?? null) : null,
+      currentPlaylistIndex: tr ? (res?.playlistIndex ?? null) : null,
+      isPlaying: false,
+      positionSec: tr ? (res?.positionSec ?? 0) : 0,
+      durationSec: tr ? tr.durationSec || 0 : 0,
+      volume: initial.volume,
+      muted: false,
+      mode: initial.mode,
+      waveformPeaks: null,
+    };
   });
 
   const lastCloseTabRef = useRef(0);
   const themeAnimTimerRef = useRef<number | null>(null);
   const isFirstThemeRef = useRef(true);
   const persistTimerRef = useRef<number | null>(null);
-  const pendingPersistRef = useRef<PersistedState | null>(null);
+  const lastPosSaveRef = useRef(0);
+  const hydratedRef = useRef(!isTauri());
+  const pendingResumeTrackIdRef = useRef<string | null>(initial.resume?.trackId ?? null);
   const requestedWaveformIdRef = useRef<string | null>(null);
   const requestedLyricsIdRef = useRef<string | null>(null);
 
-  const flushPersist = useCallback(() => {
+  // Active playlist & track helpers
+  const activePlaylist = useMemo(
+    () => playlists.find((p) => p.id === activePlaylistId) ?? playlists[0],
+    [playlists, activePlaylistId],
+  );
+
+  const currentTrack = playback.currentTrackId ? tracks[playback.currentTrackId] ?? null : null;
+
+  const stateRef = useRef({
+    settings,
+    tracks,
+    folders,
+    singleTrackIds,
+    favoriteTrackIds,
+    favoriteFolderIds,
+    playlists,
+    activePlaylist,
+    activePlaylistId,
+    playback,
+    zoetropeOpen,
+  });
+  stateRef.current = {
+    settings,
+    tracks,
+    folders,
+    singleTrackIds,
+    favoriteTrackIds,
+    favoriteFolderIds,
+    playlists,
+    activePlaylist,
+    activePlaylistId,
+    playback,
+    zoetropeOpen,
+  };
+
+  const buildPersistSnapshot = useCallback((): PersistedState => {
+    const cur = stateRef.current;
+    const { bgImageUrl: _omitBgUrl, ...persistableSettings } = cur.settings;
+    const curTr = cur.playback.currentTrackId ? cur.tracks[cur.playback.currentTrackId] : undefined;
+    return {
+      settings: persistableSettings,
+      tracks: stripTransientTrackUrls(cur.tracks),
+      folders: cur.folders,
+      singleTrackIds: cur.singleTrackIds,
+      favoriteTrackIds: cur.favoriteTrackIds,
+      favoriteFolderIds: cur.favoriteFolderIds,
+      playlists: cur.playlists,
+      activePlaylistId: cur.activePlaylistId,
+      volume: cur.playback.volume,
+      mode: cur.playback.mode,
+      resume: curTr
+        ? {
+            trackId: curTr.id,
+            playlistId: cur.playback.currentPlaylistId,
+            playlistIndex: cur.playback.currentPlaylistIndex,
+            positionSec: Math.max(0, cur.playback.positionSec || 0),
+          }
+        : null,
+    };
+  }, []);
+
+  const flushPersist = useCallback(async () => {
     if (persistTimerRef.current) {
       window.clearTimeout(persistTimerRef.current);
       persistTimerRef.current = null;
     }
-    const latest = pendingPersistRef.current;
-    if (!latest) return;
-    pendingPersistRef.current = null;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(latest));
-    } catch {
-      // Ignore quota errors (future persistence switches to SQLite)
+    if (!hydratedRef.current) return;
+    const snapshot = buildPersistSnapshot();
+    const json = JSON.stringify(snapshot);
+    if (isTauri()) {
+      await backend.saveAppState(json);
+    } else {
+      try {
+        localStorage.setItem(STORAGE_KEY, json);
+      } catch {
+        // Ignore browser preview quota errors
+      }
     }
-  }, []);
+  }, [buildPersistSnapshot]);
+
+  const schedulePersist = useCallback(
+    (delayMs = 300) => {
+      if (!hydratedRef.current) return;
+      if (persistTimerRef.current) window.clearTimeout(persistTimerRef.current);
+      persistTimerRef.current = window.setTimeout(() => {
+        void flushPersist();
+      }, delayMs);
+    },
+    [flushPersist],
+  );
 
   // Sync theme & accent onto <html> with a gentle 1.5s cross-fade (works even if Windows reduced-motion is ON)
   useEffect(() => {
@@ -159,24 +244,19 @@ export function useZeotropeStore() {
     document.documentElement.lang = settings.lang === "zh" ? "zh-CN" : "en";
   }, [settings.uiScale, settings.lang]);
 
-  // Persist lightweight state to localStorage (debounced; strips transient asset URLs)
   useEffect(() => {
-    const { bgImageUrl: _omitBgUrl, ...persistableSettings } = settings;
-    pendingPersistRef.current = {
-      settings: persistableSettings,
-      tracks: stripTransientTrackUrls(tracks),
-      folders,
-      singleTrackIds,
-      favoriteTrackIds,
-      favoriteFolderIds,
-      playlists,
-      activePlaylistId,
-      volume: playback.volume,
-      mode: playback.mode,
-    };
+    if (!isTauri() || !hydratedRef.current) return;
+    void backend.setCloseToTray(settings.closeToTray);
+  }, [settings.closeToTray]);
 
-    if (persistTimerRef.current) window.clearTimeout(persistTimerRef.current);
-    persistTimerRef.current = window.setTimeout(flushPersist, 300);
+  useEffect(() => {
+    if (!isTauri() || !hydratedRef.current) return;
+    void backend.setTrayLang(settings.lang);
+  }, [settings.lang]);
+
+  // Persist application state (debounced; strips transient asset URLs)
+  useEffect(() => {
+    schedulePersist(300);
   }, [
     settings,
     tracks,
@@ -188,50 +268,35 @@ export function useZeotropeStore() {
     activePlaylistId,
     playback.volume,
     playback.mode,
-    flushPersist,
+    playback.currentTrackId,
+    playback.currentPlaylistId,
+    playback.currentPlaylistIndex,
+    playback.isPlaying,
+    schedulePersist,
   ]);
+
+  // Periodically snapshot playback timestamp while playing (throttled ~3s)
+  useEffect(() => {
+    if (!hydratedRef.current || !playback.isPlaying || !playback.currentTrackId) return;
+    const now = Date.now();
+    if (now - lastPosSaveRef.current < 3000) return;
+    lastPosSaveRef.current = now;
+    void flushPersist();
+  }, [playback.isPlaying, playback.currentTrackId, playback.positionSec, flushPersist]);
 
   // Flush any pending persistence snapshot on page unload / close
   useEffect(() => {
-    window.addEventListener("beforeunload", flushPersist);
-    window.addEventListener("pagehide", flushPersist);
+    const onUnload = () => {
+      void flushPersist();
+    };
+    window.addEventListener("beforeunload", onUnload);
+    window.addEventListener("pagehide", onUnload);
     return () => {
-      window.removeEventListener("beforeunload", flushPersist);
-      window.removeEventListener("pagehide", flushPersist);
-      flushPersist();
+      window.removeEventListener("beforeunload", onUnload);
+      window.removeEventListener("pagehide", onUnload);
+      void flushPersist();
     };
   }, [flushPersist]);
-
-  // Active playlist & track helpers
-  const activePlaylist = useMemo(
-    () => playlists.find((p) => p.id === activePlaylistId) ?? playlists[0],
-    [playlists, activePlaylistId],
-  );
-
-  const currentTrack = playback.currentTrackId ? tracks[playback.currentTrackId] ?? null : null;
-
-  const stateRef = useRef({
-    settings,
-    tracks,
-    folders,
-    singleTrackIds,
-    playlists,
-    activePlaylist,
-    activePlaylistId,
-    playback,
-    zoetropeOpen,
-  });
-  stateRef.current = {
-    settings,
-    tracks,
-    folders,
-    singleTrackIds,
-    playlists,
-    activePlaylist,
-    activePlaylistId,
-    playback,
-    zoetropeOpen,
-  };
 
   // Settings mutations
   const toggleTheme = useCallback(
@@ -255,6 +320,10 @@ export function useZeotropeStore() {
   );
   const toggleWaveform = useCallback(
     () => setSettings((s) => ({ ...s, waveformEnabled: !s.waveformEnabled })),
+    [],
+  );
+  const toggleCloseToTray = useCallback(
+    () => setSettings((s) => ({ ...s, closeToTray: !s.closeToTray })),
     [],
   );
   const setPlaylistViewMode = useCallback(
@@ -433,56 +502,90 @@ export function useZeotropeStore() {
   );
 
   // Import audio folders / files (handles mixed folder + loose file drops and deduplicates existing root folders)
-  const ingestPaths = useCallback(async (paths: string[], asSingles = false) => {
-    if (paths.length === 0 || !isTauri()) return;
-    const result = await backend.scanPaths(paths);
-    if (!result || result.tracks.length === 0) return;
+  const ingestPaths = useCallback(
+    async (
+      paths: string[],
+      asSingles = false,
+      autoPlayFirst = false,
+    ): Promise<void> => {
+      if (paths.length === 0 || !isTauri()) return;
+      const result = await backend.scanPaths(paths);
+      if (!result || result.tracks.length === 0) return;
 
-    const newTracks: Record<string, Track> = {};
-    const ids: string[] = [];
-    for (const tr of result.tracks) {
-      const coverUrl = await toAssetUrl(tr.coverPath);
-      newTracks[tr.id] = { ...tr, coverUrl };
-      ids.push(tr.id);
-    }
-    setTracks((prev) => ({ ...prev, ...newTracks }));
-
-    const trees = result.folderTrees ?? [];
-    if (asSingles || trees.length === 0) {
-      setSingleTrackIds((prev) => Array.from(new Set([...prev, ...ids])));
-    } else {
-      const existingByPath = new Map<string, FolderGroup>();
-      indexFoldersByPath(stateRef.current.folders, existingByPath);
-      const groups = trees.map((dto) => buildFolderGroup(dto, existingByPath));
-      const treeTrackIds = new Set<string>();
-      for (const g of groups) {
-        for (const tid of collectFolderTrackIds(g)) treeTrackIds.add(tid);
+      const newTracks: Record<string, Track> = {};
+      const ids: string[] = [];
+      for (const tr of result.tracks) {
+        const coverUrl = await toAssetUrl(tr.coverPath);
+        newTracks[tr.id] = { ...tr, coverUrl };
+        ids.push(tr.id);
       }
+      stateRef.current.tracks = { ...stateRef.current.tracks, ...newTracks };
+      setTracks((prev) => ({ ...prev, ...newTracks }));
 
-      setFolders((prev) => {
-        const next = prev.slice();
+      const trees = result.folderTrees ?? [];
+      if (asSingles || trees.length === 0) {
+        setSingleTrackIds((prev) => Array.from(new Set([...prev, ...ids])));
+      } else {
+        const existingByPath = new Map<string, FolderGroup>();
+        indexFoldersByPath(stateRef.current.folders, existingByPath);
+        const groups = trees.map((dto) => buildFolderGroup(dto, existingByPath));
+        const treeTrackIds = new Set<string>();
         for (const g of groups) {
-          const gKey = normalizePathKey(g.path);
-          const idx = next.findIndex((f) => normalizePathKey(f.path) === gKey);
-          if (idx >= 0) next[idx] = g;
-          else next.push(g);
+          for (const tid of collectFolderTrackIds(g)) treeTrackIds.add(tid);
         }
-        return next;
-      });
 
-      const looseIds = ids.filter((id) => !treeTrackIds.has(id));
-      if (looseIds.length > 0) {
-        setSingleTrackIds((prev) => Array.from(new Set([...prev, ...looseIds])));
+        setFolders((prev) => {
+          const next = prev.slice();
+          for (const g of groups) {
+            const gKey = normalizePathKey(g.path);
+            const idx = next.findIndex((f) => normalizePathKey(f.path) === gKey);
+            if (idx >= 0) next[idx] = g;
+            else next.push(g);
+          }
+          return next;
+        });
+
+        const looseIds = ids.filter((id) => !treeTrackIds.has(id));
+        if (looseIds.length > 0) {
+          setSingleTrackIds((prev) => Array.from(new Set([...prev, ...looseIds])));
+        }
       }
-    }
 
-    const targetPlaylistId = stateRef.current.activePlaylistId;
-    setPlaylists((prev) =>
-      prev.map((pl) =>
+      const targetPlaylistId = stateRef.current.activePlaylistId;
+      const currentTarget = stateRef.current.playlists.find((p) => p.id === targetPlaylistId);
+      const startIndex = currentTarget ? currentTarget.trackIds.length : 0;
+      stateRef.current.playlists = stateRef.current.playlists.map((pl) =>
         pl.id === targetPlaylistId ? { ...pl, trackIds: [...pl.trackIds, ...ids] } : pl,
-      ),
-    );
-  }, []);
+      );
+      setPlaylists((prev) =>
+        prev.map((pl) =>
+          pl.id === targetPlaylistId ? { ...pl, trackIds: [...pl.trackIds, ...ids] } : pl,
+        ),
+      );
+
+      if (autoPlayFirst && ids.length > 0) {
+        const firstTrack = newTracks[ids[0]];
+        if (firstTrack) {
+          const curPb = stateRef.current.playback;
+          pendingResumeTrackIdRef.current = null;
+          requestedWaveformIdRef.current = null;
+          setPlayback((p) => ({
+            ...p,
+            currentTrackId: firstTrack.id,
+            currentPlaylistId: targetPlaylistId,
+            currentPlaylistIndex: startIndex,
+            isPlaying: true,
+            positionSec: 0,
+            durationSec: firstTrack.durationSec || 0,
+            waveformPeaks: p.currentTrackId === firstTrack.id ? p.waveformPeaks : null,
+          }));
+          void backend.loadTrack(firstTrack.path, 0, false);
+          void backend.setVolume(linearToDb(curPb.volume), curPb.muted);
+        }
+      }
+    },
+    [],
+  );
 
   const refreshLibrary = useCallback(async () => {
     if (!isTauri()) return;
@@ -699,6 +802,7 @@ export function useZeotropeStore() {
       const { tracks: curTracks, playback: curPb } = stateRef.current;
       const tr = curTracks[trackId];
       if (!tr) return;
+      pendingResumeTrackIdRef.current = null;
       if (curPb.currentTrackId !== trackId) {
         requestedWaveformIdRef.current = null;
       }
@@ -712,7 +816,7 @@ export function useZeotropeStore() {
         durationSec: tr.durationSec || 0,
         waveformPeaks: p.currentTrackId === trackId ? p.waveformPeaks : null,
       }));
-      void backend.loadTrack(tr.path);
+      void backend.loadTrack(tr.path, 0, false);
       void backend.setVolume(linearToDb(curPb.volume), curPb.muted);
     },
     [],
@@ -732,11 +836,20 @@ export function useZeotropeStore() {
   );
 
   const togglePlayPause = useCallback(() => {
-    const { playback: curPb, activePlaylist: curPl } = stateRef.current;
+    const { playback: curPb, activePlaylist: curPl, tracks: curTracks } = stateRef.current;
     if (!curPb.currentTrackId) {
       if (curPl.trackIds.length > 0) {
         playTrack(curPl.trackIds[0], { playlistId: curPl.id, index: 0 });
       }
+      return;
+    }
+    if (pendingResumeTrackIdRef.current === curPb.currentTrackId) {
+      const tr = curTracks[curPb.currentTrackId];
+      pendingResumeTrackIdRef.current = null;
+      if (!tr) return;
+      setPlayback((p) => ({ ...p, isPlaying: true }));
+      void backend.loadTrack(tr.path, curPb.positionSec, false);
+      void backend.setVolume(linearToDb(curPb.volume), curPb.muted);
       return;
     }
     const next = !curPb.isPlaying;
@@ -756,12 +869,22 @@ export function useZeotropeStore() {
     [playTrack],
   );
 
-  const seekTo = useCallback((posSec: number) => {
-    const duration = stateRef.current.playback.durationSec || 0;
-    const clamped = Math.max(0, Math.min(duration, posSec));
-    setPlayback((p) => ({ ...p, positionSec: clamped }));
-    void backend.seek(clamped);
-  }, []);
+  const seekTo = useCallback(
+    (posSec: number) => {
+      const curPb = stateRef.current.playback;
+      const duration = curPb.durationSec || 0;
+      const clamped = Math.max(0, Math.min(duration, posSec));
+      stateRef.current.playback = { ...curPb, positionSec: clamped };
+      setPlayback((p) => ({ ...p, positionSec: clamped }));
+      if (curPb.currentTrackId && pendingResumeTrackIdRef.current === curPb.currentTrackId) {
+        schedulePersist(150);
+        return;
+      }
+      void backend.seek(clamped);
+      schedulePersist(300);
+    },
+    [schedulePersist],
+  );
 
   const setVolume = useCallback((vol: number) => {
     const clamped = Math.max(0, Math.min(1, vol));
@@ -813,19 +936,42 @@ export function useZeotropeStore() {
     };
   }, [zoetropeOpen, currentTrack?.id, currentTrack?.path]);
 
-  // Re-hydrate asset URLs for persisted tracks & background image after restart
+  const drainPendingOpenPaths = useCallback(async () => {
+    if (!isTauri() || !hydratedRef.current) return;
+    const paths = await backend.takePendingOpenPaths();
+    if (paths && paths.length > 0) {
+      await ingestPaths(paths, false, true);
+    }
+  }, [ingestPaths]);
+
+  const handlersRef = useRef({
+    togglePlayPause,
+    stepTrack,
+    drainPendingOpenPaths,
+    flushPersist,
+  });
+  handlersRef.current = {
+    togglePlayPause,
+    stepTrack,
+    drainPendingOpenPaths,
+    flushPersist,
+  };
+
+  // Hydrate persisted state from local state.json (migrating localStorage on first run),
+  // re-hydrate asset URLs, and drain any cold-start CLI audio paths.
   useEffect(() => {
     if (!isTauri()) return;
     let cancelled = false;
-    void (async () => {
-      if (settings.bgImagePath && !settings.bgImageUrl) {
-        const bgUrl = await toAssetUrl(settings.bgImagePath);
+
+    const rehydrateAssetUrls = async (bgPath: string | null, trackMap: Record<string, Track>) => {
+      if (bgPath) {
+        const bgUrl = await toAssetUrl(bgPath);
         if (!cancelled && bgUrl) {
-          setSettings((s) => ({ ...s, bgImageUrl: bgUrl }));
+          setSettings((s) => (s.bgImagePath === bgPath ? { ...s, bgImageUrl: bgUrl } : s));
         }
       }
       const updates: Record<string, string> = {};
-      for (const tr of Object.values(tracks)) {
+      for (const tr of Object.values(trackMap)) {
         if (tr.coverPath && (!tr.coverUrl || tr.coverUrl.startsWith("asset:"))) {
           const url = await toAssetUrl(tr.coverPath);
           if (url && url !== tr.coverUrl) updates[tr.id] = url;
@@ -840,16 +986,83 @@ export function useZeotropeStore() {
           return next;
         });
       }
+    };
+
+    void (async () => {
+      const raw = await backend.loadAppState();
+      if (cancelled) return;
+
+      let activeData: PersistedState = initial;
+      if (raw) {
+        activeData = parsePersistedState(raw);
+        isFirstThemeRef.current = true;
+        document.documentElement.setAttribute("data-theme", activeData.settings.theme);
+        document.documentElement.setAttribute("data-accent", activeData.settings.accent);
+
+        const res = activeData.resume ?? null;
+        const resTr = res ? activeData.tracks[res.trackId] : undefined;
+        pendingResumeTrackIdRef.current = resTr ? resTr.id : null;
+        const nextPlayback: PlaybackState = {
+          currentTrackId: resTr ? resTr.id : null,
+          currentPlaylistId: resTr ? (res?.playlistId ?? null) : null,
+          currentPlaylistIndex: resTr ? (res?.playlistIndex ?? null) : null,
+          isPlaying: false,
+          positionSec: resTr ? (res?.positionSec ?? 0) : 0,
+          durationSec: resTr ? resTr.durationSec || 0 : 0,
+          volume: activeData.volume,
+          muted: false,
+          mode: activeData.mode,
+          waveformPeaks: null,
+        };
+        const nextActivePl =
+          activeData.playlists.find((p) => p.id === activeData.activePlaylistId) ?? activeData.playlists[0];
+        stateRef.current = {
+          ...stateRef.current,
+          settings: activeData.settings,
+          tracks: activeData.tracks,
+          folders: activeData.folders,
+          singleTrackIds: activeData.singleTrackIds,
+          favoriteTrackIds: activeData.favoriteTrackIds,
+          favoriteFolderIds: activeData.favoriteFolderIds,
+          playlists: activeData.playlists,
+          activePlaylist: nextActivePl,
+          activePlaylistId: activeData.activePlaylistId,
+          playback: nextPlayback,
+        };
+
+        setSettings(activeData.settings);
+        setTracks(activeData.tracks);
+        setFolders(activeData.folders);
+        setSingleTrackIds(activeData.singleTrackIds);
+        setFavoriteTrackIds(activeData.favoriteTrackIds);
+        setFavoriteFolderIds(activeData.favoriteFolderIds);
+        setPlaylists(activeData.playlists);
+        setActivePlaylistId(activeData.activePlaylistId);
+        setPlayback(nextPlayback);
+        hydratedRef.current = true;
+      } else {
+        hydratedRef.current = true;
+        // Migrate existing localStorage snapshot (or fresh defaults) into state.json
+        await flushPersist();
+      }
+
+      if (cancelled) return;
+      void backend.setVolume(linearToDb(activeData.volume), false);
+      void backend.setCloseToTray(activeData.settings.closeToTray);
+      void backend.setTrayLang(activeData.settings.lang);
+
+      void rehydrateAssetUrls(activeData.settings.bgImagePath, activeData.tracks);
+      await handlersRef.current.drainPendingOpenPaths();
     })();
+
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initial, flushPersist]);
 
-  // Sync initial volume & subscribe to live libmpv backend events
+  // Subscribe to live libmpv backend, tray, single-instance open-with, and flush/quit events
   useEffect(() => {
     if (!isTauri()) return;
-    void backend.setVolume(linearToDb(initial.volume), false);
     void backend.playerStatus().then((st) => {
       if (st && !st.available) console.error("[libmpv unavailable]", st.error);
       else if (st?.loadedFrom) console.info("[libmpv loaded]", st.loadedFrom);
@@ -887,8 +1100,9 @@ export function useZeotropeStore() {
         }
         if (pb.mode === "repeat_one" && pb.currentTrackId && trMap[pb.currentTrackId]) {
           const tr = trMap[pb.currentTrackId];
+          pendingResumeTrackIdRef.current = null;
           setPlayback((p) => ({ ...p, positionSec: 0, isPlaying: true }));
-          void backend.loadTrack(tr.path);
+          void backend.loadTrack(tr.path, 0, false);
           return;
         }
         const nextIdx = pickNextPlaylistIndex(pl, pb, 1);
@@ -899,13 +1113,33 @@ export function useZeotropeStore() {
           playTrack(nextId, { playlistId: pl.id, index: nextIdx });
         }
       });
+      await register<unknown>("app://open-paths", () => {
+        void handlersRef.current.drainPendingOpenPaths();
+      });
+      await register<unknown>("tray://toggle-play", () => {
+        handlersRef.current.togglePlayPause();
+      });
+      await register<unknown>("tray://prev", () => {
+        handlersRef.current.stepTrack(-1);
+      });
+      await register<unknown>("tray://next", () => {
+        handlersRef.current.stepTrack(1);
+      });
+      await register<unknown>("app://flush-state", () => {
+        void handlersRef.current.flushPersist();
+      });
+      await register<unknown>("app://quit-requested", () => {
+        void handlersRef.current.flushPersist().finally(() => {
+          void backend.quitApp();
+        });
+      });
     })();
     return () => {
       disposed = true;
       for (const fn of unsubs) fn();
       unsubs.length = 0;
     };
-  }, [initial.volume, playTrack]);
+  }, [playTrack]);
 
   // Single source of truth for fetching waveform peaks (avoids duplicate parallel decodes)
   useEffect(() => {
@@ -965,6 +1199,7 @@ export function useZeotropeStore() {
     setBgOpacity,
     setBgBlur,
     toggleWaveform,
+    toggleCloseToTray,
     setPlaylistViewMode,
     setRowWidth,
     setRowHeight,

@@ -30,6 +30,7 @@
   --folder-bg: #eee8df;
   --cover-placeholder-bg: #eeece7;
   --cover-placeholder-fg: #b2ada5;
+  --icon-main: #30302e;
   --icon-muted: #8a8680;
   --shadow: 0 8px 24px rgba(0, 0, 0, 0.11);
   --shadow-strong: 0 12px 32px rgba(0, 0, 0, 0.22);
@@ -82,6 +83,7 @@
   --folder-bg: #24211d;
   --cover-placeholder-bg: #22252b;
   --cover-placeholder-fg: #585e6a;
+  --icon-main: #e2e5eb;
   --icon-muted: #828894;
   --shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
   --shadow-strong: 0 14px 36px rgba(0, 0, 0, 0.55);

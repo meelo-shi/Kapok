@@ -1,25 +1,121 @@
 //! Tauri application bootstrap and IPC command layer for Kapok.
 //!
-//! Owns shared `AppState` (`libmpv` player handle + app cache directory) and dispatches all
-//! blocking I/O and audio FFI commands onto Tokio's blocking thread pool so the WebView UI thread
-//! never stalls.
+//! Owns shared `AppState` (`libmpv` player handle, cache/data directories, single-instance CLI
+//! file queue, window geometry, and tray close policy) and dispatches all blocking I/O and audio
+//! FFI commands onto Tokio's blocking thread pool so the WebView UI thread never stalls.
 
 mod library;
 mod player;
+mod single_instance;
+mod storage;
 mod waveform;
 
 use library::{load_track_lyrics, scan_paths as scan_paths_impl, LyricLine, ScanResult};
 use player::{MpvPlayer, PlayerStatus};
+use serde::Serialize;
 use sha2::{Digest, Sha256};
+use single_instance::SingleInstanceGuard;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::UNIX_EPOCH;
-use tauri::{Manager, State};
+use storage::{
+    collect_cli_media_paths, load_state_json, load_window_geometry, save_state_json,
+    save_window_geometry, WindowGeometry,
+};
+use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewWindow, WindowEvent};
+
+const SINGLE_INSTANCE_ID: &str = "io.github.meeloshi.kapok";
 
 /// Shared state managed by Tauri across all IPC commands.
 struct AppState {
     player: Arc<MpvPlayer>,
     cache_dir: PathBuf,
+    data_dir: PathBuf,
+    pending_open_paths: Mutex<Vec<String>>,
+    last_window_geom: Mutex<Option<WindowGeometry>>,
+    close_to_tray: AtomicBool,
+    is_quitting: AtomicBool,
+    instance_guard: Mutex<Option<SingleInstanceGuard>>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OpenPathsPayload {
+    paths: Vec<String>,
+}
+
+fn show_and_focus_main(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
+fn capture_window_geometry(win: &WebviewWindow, prev: Option<&WindowGeometry>) -> Option<WindowGeometry> {
+    let minimized = win.is_minimized().unwrap_or(false);
+    if minimized {
+        return prev.cloned();
+    }
+    let maximized = win.is_maximized().unwrap_or(false);
+    if maximized {
+        // Keep last normal bounds while remembering maximized = true
+        return Some(match prev {
+            Some(p) => WindowGeometry {
+                maximized: true,
+                ..p.clone()
+            },
+            None => WindowGeometry {
+                width: 1160,
+                height: 740,
+                x: None,
+                y: None,
+                maximized: true,
+            },
+        });
+    }
+    let size = win.inner_size().ok()?;
+    let pos = win.outer_position().ok();
+    if size.width < 760 || size.height < 500 {
+        return prev.cloned();
+    }
+    Some(WindowGeometry {
+        width: size.width,
+        height: size.height,
+        x: pos.map(|p| p.x),
+        y: pos.map(|p| p.y),
+        maximized: false,
+    })
+}
+
+fn position_visible_on_any_monitor(win: &WebviewWindow, x: i32, y: i32, w: u32, h: u32) -> bool {
+    let Ok(monitors) = win.available_monitors() else {
+        return false;
+    };
+    let cx = x + (w as i32) / 2;
+    let cy = y + (h as i32) / 2;
+    monitors.into_iter().any(|m| {
+        let pos = m.position();
+        let sz = m.size();
+        cx >= pos.x && cx <= pos.x + sz.width as i32 && cy >= pos.y && cy <= pos.y + sz.height as i32
+    })
+}
+
+fn restore_window_geometry(win: &WebviewWindow, data_dir: &Path) -> Option<WindowGeometry> {
+    let geom = load_window_geometry(data_dir)?;
+    let _ = win.set_size(PhysicalSize::new(geom.width, geom.height));
+    if let (Some(x), Some(y)) = (geom.x, geom.y) {
+        if position_visible_on_any_monitor(win, x, y, geom.width, geom.height) {
+            let _ = win.set_position(PhysicalPosition::new(x, y));
+        }
+    }
+    if geom.maximized {
+        let _ = win.maximize();
+    }
+    Some(geom)
 }
 
 #[tauri::command]
@@ -43,8 +139,15 @@ where
 }
 
 #[tauri::command]
-async fn player_load(state: State<'_, AppState>, path: String) -> Result<(), String> {
-    run_player_op(&state, "player_load", move |p| p.load(&path)).await
+async fn player_load(
+    state: State<'_, AppState>,
+    path: String,
+    start_sec: Option<f64>,
+    paused: Option<bool>,
+) -> Result<(), String> {
+    let start = start_sec.unwrap_or(0.0);
+    let pause = paused.unwrap_or(false);
+    run_player_op(&state, "player_load", move |p| p.load_at(&path, start, pause)).await
 }
 
 #[tauri::command]
@@ -90,40 +193,100 @@ async fn get_track_lyrics(path: String) -> Result<Vec<LyricLine>, String> {
 }
 
 #[tauri::command]
-fn reveal_in_file_manager(path: String) -> Result<(), String> {
-    let target = Path::new(&path);
-    if !target.exists() {
-        return Err("Target file does not exist".into());
-    }
+async fn load_app_state(state: State<'_, AppState>) -> Result<Option<String>, String> {
+    let data_dir = state.data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || load_state_json(&data_dir))
+        .await
+        .map_err(|e| format!("load_app_state join error: {e}"))
+}
 
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        // Pass exact raw_arg so Windows Explorer handles spaces and commas cleanly.
-        let clean = path.replace('/', "\\").replace('"', "");
-        std::process::Command::new("explorer.exe")
-            .raw_arg(format!("/select,\"{clean}\""))
-            .spawn()
-            .map_err(|e| format!("Failed to open Explorer: {e}"))?;
-        return Ok(());
-    }
+#[tauri::command]
+async fn save_app_state(state: State<'_, AppState>, json: String) -> Result<(), String> {
+    let data_dir = state.data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || save_state_json(&data_dir, &json))
+        .await
+        .map_err(|e| format!("save_app_state join error: {e}"))?
+}
 
-    #[cfg(target_os = "linux")]
-    {
-        let dir = if target.is_dir() {
-            target
-        } else {
-            target.parent().unwrap_or(target)
-        };
-        std::process::Command::new("xdg-open")
-            .arg(dir)
-            .spawn()
-            .map_err(|e| format!("Failed to open file manager: {e}"))?;
-        return Ok(());
-    }
+#[tauri::command]
+fn take_pending_open_paths(state: State<'_, AppState>) -> Vec<String> {
+    let Ok(mut guard) = state.pending_open_paths.lock() else {
+        return Vec::new();
+    };
+    std::mem::take(&mut *guard)
+}
 
-    #[allow(unreachable_code)]
-    Err("Unsupported platform".into())
+#[tauri::command]
+fn set_close_to_tray(state: State<'_, AppState>, enabled: bool) {
+    state.close_to_tray.store(enabled, Ordering::SeqCst);
+}
+
+#[tauri::command]
+fn set_tray_lang(app: AppHandle, lang: String) {
+    if let Some(tray) = app.tray_by_id("kapok-tray") {
+        if let Ok(menu) = build_tray_menu(&app, &lang) {
+            let _ = tray.set_menu(Some(menu));
+        }
+    }
+}
+
+#[tauri::command]
+fn quit_app(app: AppHandle, state: State<'_, AppState>) {
+    state.is_quitting.store(true, Ordering::SeqCst);
+    if let Some(geom) = state.last_window_geom.lock().ok().and_then(|g| g.clone()) {
+        let _ = save_window_geometry(&state.data_dir, &geom);
+    }
+    app.exit(0);
+}
+
+/// Reveals `path` in the OS file manager (`explorer.exe /select` on Windows, `xdg-open` on Linux)
+/// off the UI thread so slow/offline drives never stall the WebView.
+#[tauri::command]
+async fn reveal_in_file_manager(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let target = Path::new(&path);
+        if !target.exists() {
+            return Err("Target file does not exist".into());
+        }
+
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            let stripped = path.strip_prefix(r"\\?\").unwrap_or(&path);
+            let clean: String = stripped
+                .replace('/', "\\")
+                .chars()
+                .filter(|c| *c != '"' && !c.is_control())
+                .collect();
+            std::process::Command::new("explorer.exe")
+                .raw_arg(format!("/select,\"{clean}\""))
+                .spawn()
+                .map_err(|e| format!("Failed to open Explorer: {e}"))?;
+            return Ok(());
+        }
+
+        #[cfg(target_os = "linux")]
+        {
+            let dir = if target.is_dir() {
+                target
+            } else {
+                target.parent().unwrap_or(target)
+            };
+            let mut child = std::process::Command::new("xdg-open")
+                .arg(dir)
+                .spawn()
+                .map_err(|e| format!("Failed to open file manager: {e}"))?;
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+            return Ok(());
+        }
+
+        #[allow(unreachable_code)]
+        Err("Unsupported platform".into())
+    })
+    .await
+    .map_err(|e| format!("reveal_in_file_manager join error: {e}"))?
 }
 
 /// Copies a user-selected background image into the app cache directory using a
@@ -156,7 +319,6 @@ async fn prepare_background_image(state: State<'_, AppState>, path: String) -> R
         let bg_dir = cache_dir.join("backgrounds");
         std::fs::create_dir_all(&bg_dir).map_err(|e| e.to_string())?;
 
-        // Reuse already-downscaled JPEG cache if present
         let out_jpg = bg_dir.join(format!("{key}_1920.jpg"));
         if out_jpg.is_file() {
             return Ok(out_jpg.to_string_lossy().into_owned());
@@ -229,20 +391,182 @@ async fn save_background_data(
     .map_err(|e| format!("save_background join error: {e}"))?
 }
 
-/// Configures Tauri plugins, initializes the audio backend, and runs the desktop event loop.
+fn build_tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    let zh = lang.eq_ignore_ascii_case("zh");
+    let show_item = MenuItemBuilder::with_id("tray_show", if zh { "显示 Kapok" } else { "Show Kapok" }).build(app)?;
+    let play_item = MenuItemBuilder::with_id("tray_play", if zh { "播放 / 暂停" } else { "Play / Pause" }).build(app)?;
+    let prev_item = MenuItemBuilder::with_id("tray_prev", if zh { "上一曲" } else { "Previous" }).build(app)?;
+    let next_item = MenuItemBuilder::with_id("tray_next", if zh { "下一曲" } else { "Next" }).build(app)?;
+    let quit_item = MenuItemBuilder::with_id("tray_quit", if zh { "退出 Kapok" } else { "Quit Kapok" }).build(app)?;
+    let sep1 = PredefinedMenuItem::separator(app)?;
+    let sep2 = PredefinedMenuItem::separator(app)?;
+
+    MenuBuilder::new(app)
+        .items(&[&show_item, &sep1, &play_item, &prev_item, &next_item, &sep2, &quit_item])
+        .build()
+}
+
+fn request_graceful_quit(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    if state.is_quitting.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    if let Some(geom) = state.last_window_geom.lock().ok().and_then(|g| g.clone()) {
+        let _ = save_window_geometry(&state.data_dir, &geom);
+    }
+    let _ = app.emit("app://quit-requested", ());
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(600));
+        handle.exit(0);
+    });
+}
+
+fn setup_system_tray(app: &tauri::App) -> tauri::Result<()> {
+    let menu = build_tray_menu(app.handle(), "zh")?;
+
+    let mut builder = TrayIconBuilder::with_id("kapok-tray")
+        .tooltip("Kapok")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "tray_show" => show_and_focus_main(app),
+            "tray_play" => {
+                let _ = app.emit("tray://toggle-play", ());
+            }
+            "tray_prev" => {
+                let _ = app.emit("tray://prev", ());
+            }
+            "tray_next" => {
+                let _ = app.emit("tray://next", ());
+            }
+            "tray_quit" => request_graceful_quit(app),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_and_focus_main(tray.app_handle());
+            }
+        });
+
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    let _ = builder.build(app)?;
+    Ok(())
+}
+
+/// Configures Tauri plugins, initializes the audio backend, system tray, and runs the event loop.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let initial_args: Vec<String> = std::env::args().skip(1).collect();
+    let cwd = std::env::current_dir().ok();
+    let initial_paths = collect_cli_media_paths(&initial_args, cwd.as_deref());
+
+    let Some(instance_lock) =
+        single_instance::acquire_or_forward(SINGLE_INSTANCE_ID, &initial_paths)
+    else {
+        return;
+    };
+    let mut instance_lock = Some(instance_lock);
+    let mut initial_paths = Some(initial_paths);
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .setup(|app| {
+        .setup(move |app| {
             let cache_dir = app
                 .path()
                 .app_cache_dir()
                 .unwrap_or_else(|_| std::env::temp_dir().join("kapok-cache"));
+            let data_dir = app
+                .path()
+                .app_data_dir()
+                .unwrap_or_else(|_| cache_dir.clone());
             let _ = std::fs::create_dir_all(&cache_dir);
+            let _ = std::fs::create_dir_all(&data_dir);
+
+            let restored_geom = app
+                .get_webview_window("main")
+                .and_then(|win| restore_window_geometry(&win, &data_dir));
+
             let player = Arc::new(MpvPlayer::init(app.handle().clone()));
-            app.manage(AppState { player, cache_dir });
+            app.manage(AppState {
+                player,
+                cache_dir,
+                data_dir,
+                pending_open_paths: Mutex::new(initial_paths.take().unwrap_or_default()),
+                last_window_geom: Mutex::new(restored_geom),
+                close_to_tray: AtomicBool::new(true),
+                is_quitting: AtomicBool::new(false),
+                instance_guard: Mutex::new(None),
+            });
+
+            if let Some(lock) = instance_lock.take() {
+                let app_handle = app.handle().clone();
+                let guard = lock.start_listener(move |paths| {
+                    show_and_focus_main(&app_handle);
+                    if !paths.is_empty() {
+                        if let Ok(mut pending) = app_handle.state::<AppState>().pending_open_paths.lock() {
+                            pending.extend(paths.iter().cloned());
+                        }
+                        let _ = app_handle.emit("app://open-paths", OpenPathsPayload { paths });
+                    }
+                });
+                if let Ok(mut slot) = app.state::<AppState>().instance_guard.lock() {
+                    *slot = Some(guard);
+                }
+            }
+
+            if let Err(err) = setup_system_tray(app) {
+                eprintln!("[kapok] tray setup skipped: {err}");
+            }
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
+            let app = window.app_handle();
+            let state = app.state::<AppState>();
+            match event {
+                WindowEvent::Resized(_) | WindowEvent::Moved(_) => {
+                    if let Some(wv) = app.get_webview_window("main") {
+                        if let Ok(mut guard) = state.last_window_geom.lock() {
+                            if let Some(next) = capture_window_geometry(&wv, guard.as_ref()) {
+                                *guard = Some(next);
+                            }
+                        }
+                    }
+                }
+                WindowEvent::CloseRequested { api, .. } => {
+                    if let Some(wv) = app.get_webview_window("main") {
+                        if let Ok(mut guard) = state.last_window_geom.lock() {
+                            if let Some(next) = capture_window_geometry(&wv, guard.as_ref()) {
+                                *guard = Some(next.clone());
+                                let _ = save_window_geometry(&state.data_dir, &next);
+                            } else if let Some(existing) = guard.as_ref() {
+                                let _ = save_window_geometry(&state.data_dir, existing);
+                            }
+                        }
+                    }
+                    if state.close_to_tray.load(Ordering::SeqCst)
+                        && !state.is_quitting.load(Ordering::SeqCst)
+                    {
+                        let _ = app.emit("app://flush-state", ());
+                        api.prevent_close();
+                        let _ = window.hide();
+                    } else if !state.is_quitting.load(Ordering::SeqCst) {
+                        api.prevent_close();
+                        request_graceful_quit(app);
+                    }
+                }
+                _ => {}
+            }
         })
         .invoke_handler(tauri::generate_handler![
             player_status,
@@ -253,6 +577,12 @@ pub fn run() {
             scan_paths,
             get_waveform_peaks,
             get_track_lyrics,
+            load_app_state,
+            save_app_state,
+            take_pending_open_paths,
+            set_close_to_tray,
+            set_tray_lang,
+            quit_app,
             reveal_in_file_manager,
             prepare_background_image,
             save_background_data,

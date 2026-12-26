@@ -9,6 +9,8 @@ src-tauri/gen
 src-tauri/resources/*.dll
 src-tauri/resources/*.so*
 Kapok-portable
+Kapok-*-portable.zip
+test-music
 
 # IDE / OS
 .vscode/*

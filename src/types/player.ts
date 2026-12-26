@@ -82,6 +82,13 @@ export interface PlaybackState {
   waveformPeaks: number[] | null;
 }
 
+export interface ResumeState {
+  trackId: string;
+  playlistId: string | null;
+  playlistIndex: number | null;
+  positionSec: number;
+}
+
 export interface AppSettings {
   theme: ThemeMode;
   accent: AccentId;
@@ -91,6 +98,7 @@ export interface AppSettings {
   bgBlur: number; // 0..20 (px)
   lang: Lang;
   waveformEnabled: boolean;
+  closeToTray: boolean;
   playlistViewMode: PlaylistViewMode;
   rowWidth: RowWidthMode;
   rowHeight: RowHeightMode;

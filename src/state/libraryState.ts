@@ -14,6 +14,7 @@ import {
   type PlaybackMode,
   type PlaybackState,
   type Playlist,
+  type ResumeState,
   type Track,
   type TrackTagKey,
 } from "../types/player";
@@ -31,6 +32,7 @@ export interface PersistedState {
   activePlaylistId: string;
   volume: number;
   mode: PlaybackMode;
+  resume?: ResumeState | null;
 }
 
 function detectDefaultLang(): Lang {
@@ -49,6 +51,7 @@ function defaultSettings(): AppSettings {
     bgBlur: 0,
     lang: detectDefaultLang(),
     waveformEnabled: true,
+    closeToTray: true,
     playlistViewMode: "list",
     rowWidth: "full",
     rowHeight: "medium",
@@ -232,11 +235,10 @@ export function pickNextPlaylistIndex(
   return curIdx === -1 ? (dir > 0 ? 0 : ids.length - 1) : (curIdx + dir + ids.length) % ids.length;
 }
 
-/** Loads and validates persisted state from `localStorage`, falling back safely on corruption. */
-export function loadInitialState(): PersistedState {
+export function createDefaultState(): PersistedState {
   const settings = defaultSettings();
   const defaultPlId = "pl_default";
-  const fallback: PersistedState = {
+  return {
     settings,
     tracks: {},
     folders: [],
@@ -247,11 +249,15 @@ export function loadInitialState(): PersistedState {
     activePlaylistId: defaultPlId,
     volume: 0.78,
     mode: "sequential",
+    resume: null,
   };
+}
 
+/** Parses and validates a serialized `PersistedState` JSON string with safe fallbacks. */
+export function parsePersistedState(raw: string): PersistedState {
+  const fallback = createDefaultState();
+  const settings = fallback.settings;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<PersistedState>;
     const mergedSettings: AppSettings = {
       ...settings,
@@ -269,6 +275,8 @@ export function loadInitialState(): PersistedState {
         typeof parsed.settings?.bgBlur === "number"
           ? Math.max(0, Math.min(20, parsed.settings.bgBlur))
           : 0,
+      closeToTray:
+        typeof parsed.settings?.closeToTray === "boolean" ? parsed.settings.closeToTray : true,
       playlistViewMode:
         parsed.settings?.playlistViewMode === "gallery" ? "gallery" : "list",
       sidebarWidth: Math.max(200, Math.min(420, parsed.settings?.sidebarWidth ?? 268)),
@@ -283,9 +291,49 @@ export function loadInitialState(): PersistedState {
     const activePlaylistId = playlists.some((p) => p.id === parsed.activePlaylistId)
       ? parsed.activePlaylistId!
       : playlists[0].id;
+    const tracks = parsed.tracks && typeof parsed.tracks === "object" ? parsed.tracks : {};
+    let resume: ResumeState | null = null;
+    if (
+      parsed.resume &&
+      typeof parsed.resume.trackId === "string" &&
+      tracks[parsed.resume.trackId]
+    ) {
+      const tr = tracks[parsed.resume.trackId];
+      const rawPos =
+        typeof parsed.resume.positionSec === "number" && Number.isFinite(parsed.resume.positionSec)
+          ? Math.max(0, parsed.resume.positionSec)
+          : 0;
+      const safePos =
+        tr.durationSec > 0 && rawPos >= tr.durationSec - 1.5
+          ? 0
+          : tr.durationSec > 0
+            ? Math.min(tr.durationSec, rawPos)
+            : rawPos;
+      let playlistId: string | null = null;
+      let playlistIndex: number | null = null;
+      if (typeof parsed.resume.playlistId === "string") {
+        const pl = playlists.find((p) => p.id === parsed.resume!.playlistId);
+        if (pl) {
+          playlistId = pl.id;
+          const idx = parsed.resume.playlistIndex;
+          if (typeof idx === "number" && idx >= 0 && idx < pl.trackIds.length && pl.trackIds[idx] === tr.id) {
+            playlistIndex = idx;
+          } else {
+            const found = pl.trackIds.indexOf(tr.id);
+            playlistIndex = found >= 0 ? found : null;
+          }
+        }
+      }
+      resume = {
+        trackId: tr.id,
+        playlistId,
+        playlistIndex,
+        positionSec: safePos,
+      };
+    }
     return {
       settings: mergedSettings,
-      tracks: parsed.tracks ?? {},
+      tracks,
       folders: Array.isArray(parsed.folders) ? parsed.folders : [],
       singleTrackIds: Array.isArray(parsed.singleTrackIds) ? parsed.singleTrackIds : [],
       favoriteTrackIds: Array.isArray(parsed.favoriteTrackIds) ? parsed.favoriteTrackIds : [],
@@ -297,8 +345,20 @@ export function loadInitialState(): PersistedState {
         parsed.mode === "repeat_one" || parsed.mode === "shuffle" || parsed.mode === "sequential"
           ? parsed.mode
           : "sequential",
+      resume,
     };
   } catch {
     return fallback;
+  }
+}
+
+/** Loads and validates persisted state from `localStorage`, falling back safely on corruption. */
+export function loadInitialState(): PersistedState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createDefaultState();
+    return parsePersistedState(raw);
+  } catch {
+    return createDefaultState();
   }
 }

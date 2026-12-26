@@ -529,12 +529,17 @@ impl MpvPlayer {
         f(h)
     }
 
-    /// Loads an audio file (replacing the current playback item) and ensures playback is unpaused.
-    pub fn load(&self, path: &str) -> Result<(), String> {
+    /// Loads an audio file starting at `start_sec` (in seconds), optionally paused.
+    pub fn load_at(&self, path: &str, start_sec: f64, paused: bool) -> Result<(), String> {
         self.with_handle(|h| {
-            // Ensure playback starts unpaused before/as file loads
-            h.desired_paused.store(false, Ordering::SeqCst);
-            let _ = h.set_flag_prop("pause", false);
+            h.desired_paused.store(paused, Ordering::SeqCst);
+            let _ = h.set_flag_prop("pause", paused);
+            let start_val = if start_sec.is_finite() && start_sec > 0.05 {
+                format!("{start_sec:.3}")
+            } else {
+                "none".to_string()
+            };
+            let _ = h.set_string_prop("start", &start_val);
             h.run_command(&["loadfile", path, "replace"])
         })
     }

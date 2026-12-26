@@ -451,14 +451,14 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
                   className="cover-thumb"
                   style={{ width: coverSize, height: coverSize, borderRadius: coverRadius }}
                   onClick={(e) => {
-                    if (isPlaying) {
+                    if (!suppressNextClickRef.current && isPlaying && !drag) {
                       e.stopPropagation();
                       store.setZoetropeOpen(true);
                     }
                   }}
                 >
                   {tr.coverUrl ? (
-                    <img src={tr.coverUrl} alt="" />
+                    <img src={tr.coverUrl} alt="" draggable={false} />
                   ) : (
                     <IconDiscPlaceholder size={Math.round(coverSize * 0.45)} />
                   )}
@@ -509,7 +509,7 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
           >
             <div className="cover-thumb" style={{ width: 32, height: 32, borderRadius: 5 }}>
               {drag.track.coverUrl ? (
-                <img src={drag.track.coverUrl} alt="" />
+                <img src={drag.track.coverUrl} alt="" draggable={false} />
               ) : (
                 <IconDiscPlaceholder size={16} />
               )}

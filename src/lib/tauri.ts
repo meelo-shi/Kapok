@@ -141,13 +141,20 @@ export const backend = {
     invokeSafe<{ tracks: Track[]; folderName?: string | null; folderTrees?: FolderTreeDto[] }>("scan_paths", {
       paths,
     }),
-  loadTrack: (path: string) => invokeSafe<void>("player_load", { path }),
+  loadTrack: (path: string, startSec?: number, paused?: boolean) =>
+    invokeSafe<void>("player_load", { path, startSec, paused }),
   playPause: (playing: boolean) => invokeSafe<void>("player_set_paused", { paused: !playing }),
   seek: (positionSec: number) => invokeSafe<void>("player_seek", { positionSec }),
   setVolume: (volumeDb: number, muted: boolean) =>
     invokeSafe<void>("player_set_volume", { volumeDb, muted }),
   getWaveform: (path: string) => invokeSafe<number[] | null>("get_waveform_peaks", { path }),
   getLyrics: (path: string) => invokeSafe<LyricLine[]>("get_track_lyrics", { path }),
+  loadAppState: () => invokeSafe<string | null>("load_app_state"),
+  saveAppState: (json: string) => invokeSafe<void>("save_app_state", { json }),
+  takePendingOpenPaths: () => invokeSafe<string[]>("take_pending_open_paths"),
+  setCloseToTray: (enabled: boolean) => invokeSafe<void>("set_close_to_tray", { enabled }),
+  setTrayLang: (lang: string) => invokeSafe<void>("set_tray_lang", { lang }),
+  quitApp: () => invokeSafe<void>("quit_app"),
   revealInFileManager: (path: string) => invokeSafe<void>("reveal_in_file_manager", { path }),
   prepareBackground: (path: string) => invokeSafe<string>("prepare_background_image", { path }),
   saveBackgroundData: (sourcePath: string, bytes: number[]) =>
