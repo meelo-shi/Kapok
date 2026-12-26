@@ -249,13 +249,31 @@ input {
   min-height: 50px;
 }
 
+.sidebar-row.folder.subfolder {
+  min-height: 42px;
+  padding: 5px 8px;
+}
+
+.sidebar-tree-children {
+  margin: 2px 0 4px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar-tree-children.nested {
+  margin: 2px 0 3px 12px;
+}
+
 .sidebar-row.child {
   min-height: 40px;
-  padding-left: 28px;
+  padding: 5px 7px;
+  gap: 8px;
+  border-radius: 7px;
 }
 
 .sidebar-row.single {
-  min-height: 46px;
+  min-height: 50px;
 }
 
 .sidebar-row-text {
@@ -276,6 +294,16 @@ input {
 }
 
 .sidebar-row.active .sidebar-row-title {
+  color: var(--accent-text);
+}
+
+.sidebar-row-title.single-title {
+  font-weight: 500;
+  font-size: 13px;
+}
+
+.sidebar-row.active .sidebar-row-title.single-title {
+  font-weight: 600;
   color: var(--accent-text);
 }
 

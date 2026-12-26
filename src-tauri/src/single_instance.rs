@@ -95,6 +95,16 @@ mod imp {
     unsafe impl Send for SingleInstanceGuard {}
     unsafe impl Sync for SingleInstanceGuard {}
 
+    impl Drop for InstanceLock {
+        fn drop(&mut self) {
+            if self.mutex_handle != 0 && self.mutex_handle != INVALID_HANDLE_VALUE {
+                unsafe {
+                    CloseHandle(self.mutex_handle);
+                }
+            }
+        }
+    }
+
     impl Drop for SingleInstanceGuard {
         fn drop(&mut self) {
             if self.mutex_handle != 0 && self.mutex_handle != INVALID_HANDLE_VALUE {
@@ -102,6 +112,24 @@ mod imp {
                     CloseHandle(self.mutex_handle);
                 }
             }
+        }
+    }
+
+    fn create_pipe_instance(pipe_wide: &[u16]) -> isize {
+        unsafe {
+            CreateNamedPipeW(
+                pipe_wide.as_ptr(),
+                PIPE_ACCESS_INBOUND,
+                PIPE_TYPE_BYTE
+                    | PIPE_READMODE_BYTE
+                    | PIPE_WAIT
+                    | PIPE_REJECT_REMOTE_CLIENTS,
+                PIPE_UNLIMITED_INSTANCES,
+                0,
+                65_536,
+                0,
+                std::ptr::null(),
+            )
         }
     }
 
@@ -186,70 +214,66 @@ mod imp {
     }
 
     impl InstanceLock {
-        pub fn start_listener<F>(self, on_message: F) -> SingleInstanceGuard
+        pub fn start_listener<F>(mut self, on_message: F) -> SingleInstanceGuard
         where
             F: Fn(Vec<String>) + Send + 'static,
         {
+            let mutex_handle = self.mutex_handle;
+            self.mutex_handle = 0;
             let pipe_wide = to_wide(&self.pipe_name);
             let _ = thread::Builder::new()
                 .name("kapok-ipc-listener".into())
-                .spawn(move || loop {
-                    let pipe = unsafe {
-                        CreateNamedPipeW(
-                            pipe_wide.as_ptr(),
-                            PIPE_ACCESS_INBOUND,
-                            PIPE_TYPE_BYTE
-                                | PIPE_READMODE_BYTE
-                                | PIPE_WAIT
-                                | PIPE_REJECT_REMOTE_CLIENTS,
-                            PIPE_UNLIMITED_INSTANCES,
-                            0,
-                            65_536,
-                            0,
-                            std::ptr::null(),
-                        )
-                    };
-                    if pipe == INVALID_HANDLE_VALUE || pipe == 0 {
-                        thread::sleep(Duration::from_millis(250));
-                        continue;
-                    }
+                .spawn(move || {
+                    let mut pipe = create_pipe_instance(&pipe_wide);
+                    loop {
+                        if pipe == INVALID_HANDLE_VALUE || pipe == 0 {
+                            thread::sleep(Duration::from_millis(250));
+                            pipe = create_pipe_instance(&pipe_wide);
+                            continue;
+                        }
 
-                    let connected = unsafe { ConnectNamedPipe(pipe, std::ptr::null_mut()) };
-                    let ok = connected != 0 || unsafe { GetLastError() } == ERROR_PIPE_CONNECTED;
-                    if ok {
-                        let mut buf = Vec::new();
-                        let mut chunk = [0u8; 4096];
-                        while buf.len() < MAX_IPC_PAYLOAD_BYTES {
-                            let mut read: u32 = 0;
-                            let res = unsafe {
-                                ReadFile(
-                                    pipe,
-                                    chunk.as_mut_ptr(),
-                                    chunk.len() as u32,
-                                    &mut read,
-                                    std::ptr::null_mut(),
-                                )
-                            };
-                            if res == 0 || read == 0 {
-                                break;
+                        let connected = unsafe { ConnectNamedPipe(pipe, std::ptr::null_mut()) };
+                        let ok =
+                            connected != 0 || unsafe { GetLastError() } == ERROR_PIPE_CONNECTED;
+
+                        // Pre-create the replacement listening pipe before draining and closing
+                        // the connected instance so simultaneous launches never see a missing pipe.
+                        let next_pipe = create_pipe_instance(&pipe_wide);
+
+                        if ok {
+                            let mut buf = Vec::new();
+                            let mut chunk = [0u8; 4096];
+                            while buf.len() < MAX_IPC_PAYLOAD_BYTES {
+                                let mut read: u32 = 0;
+                                let res = unsafe {
+                                    ReadFile(
+                                        pipe,
+                                        chunk.as_mut_ptr(),
+                                        chunk.len() as u32,
+                                        &mut read,
+                                        std::ptr::null_mut(),
+                                    )
+                                };
+                                if res == 0 || read == 0 {
+                                    break;
+                                }
+                                let take = (read as usize).min(MAX_IPC_PAYLOAD_BYTES - buf.len());
+                                buf.extend_from_slice(&chunk[..take]);
                             }
-                            let take = (read as usize).min(MAX_IPC_PAYLOAD_BYTES - buf.len());
-                            buf.extend_from_slice(&chunk[..take]);
+                            if let Ok(paths) = serde_json::from_slice::<Vec<String>>(&buf) {
+                                on_message(paths);
+                            }
                         }
-                        if let Ok(paths) = serde_json::from_slice::<Vec<String>>(&buf) {
-                            on_message(paths);
-                        }
-                    }
 
-                    unsafe {
-                        DisconnectNamedPipe(pipe);
-                        CloseHandle(pipe);
+                        unsafe {
+                            DisconnectNamedPipe(pipe);
+                            CloseHandle(pipe);
+                        }
+                        pipe = next_pipe;
                     }
                 });
 
-            SingleInstanceGuard {
-                mutex_handle: self.mutex_handle,
-            }
+            SingleInstanceGuard { mutex_handle }
         }
     }
 }
@@ -257,12 +281,52 @@ mod imp {
 #[cfg(unix)]
 mod imp {
     use super::MAX_IPC_PAYLOAD_BYTES;
-    use std::fs;
+    use std::ffi::c_int;
+    use std::fs::{self, OpenOptions};
     use std::io::{Read, Write};
     use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::io::AsRawFd;
     use std::os::unix::net::{UnixListener, UnixStream};
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::thread;
+
+    const LOCK_EX: c_int = 2;
+    const LOCK_UN: c_int = 8;
+
+    extern "C" {
+        fn flock(fd: c_int, operation: c_int) -> c_int;
+    }
+
+    /// Exclusive advisory file lock guarding connect-or-bind so simultaneous launches on Linux
+    /// never race to unlink each other's newly bound Unix socket.
+    struct FileLockGuard {
+        file: fs::File,
+    }
+
+    impl FileLockGuard {
+        fn acquire(path: &Path) -> Option<Self> {
+            let file = OpenOptions::new()
+                .create(true)
+                .read(true)
+                .write(true)
+                .open(path)
+                .ok()?;
+            let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+            if unsafe { flock(file.as_raw_fd(), LOCK_EX) } == 0 {
+                Some(Self { file })
+            } else {
+                None
+            }
+        }
+    }
+
+    impl Drop for FileLockGuard {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = flock(self.file.as_raw_fd(), LOCK_UN);
+            }
+        }
+    }
 
     pub struct InstanceLock {
         listener: Option<UnixListener>,
@@ -292,6 +356,9 @@ mod imp {
 
     pub fn acquire_or_forward(app_id: &str, paths: &[String]) -> Option<InstanceLock> {
         let sock_path = socket_path(app_id);
+        let lock_path = sock_path.with_extension("lock");
+        let _lock = FileLockGuard::acquire(&lock_path);
+
         if let Ok(mut stream) = UnixStream::connect(&sock_path) {
             if let Ok(payload) = serde_json::to_vec(paths) {
                 let _ = stream.write_all(&payload);

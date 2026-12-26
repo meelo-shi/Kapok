@@ -8,6 +8,7 @@ mod library;
 mod player;
 mod single_instance;
 mod storage;
+mod watcher;
 mod waveform;
 
 use library::{load_track_lyrics, scan_paths as scan_paths_impl, LyricLine, ScanResult};
@@ -20,20 +21,23 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::UNIX_EPOCH;
 use storage::{
-    collect_cli_media_paths, load_state_json, load_window_geometry, save_state_json,
-    save_window_geometry, WindowGeometry,
+    collect_cli_media_paths, load_resume_json, load_state_json, load_window_geometry,
+    peek_saved_lang, save_resume_json, save_state_json, save_window_geometry, WindowGeometry,
 };
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewWindow, WindowEvent};
+use watcher::LibraryWatcher;
 
 const SINGLE_INSTANCE_ID: &str = "io.github.meeloshi.kapok";
 
 /// Shared state managed by Tauri across all IPC commands.
 struct AppState {
     player: Arc<MpvPlayer>,
+    watcher: LibraryWatcher,
     cache_dir: PathBuf,
     data_dir: PathBuf,
+    persist_lock: Arc<Mutex<()>>,
     pending_open_paths: Mutex<Vec<String>>,
     last_window_geom: Mutex<Option<WindowGeometry>>,
     close_to_tray: AtomicBool,
@@ -91,17 +95,43 @@ fn capture_window_geometry(win: &WebviewWindow, prev: Option<&WindowGeometry>) -
     })
 }
 
+fn rect_visible_on_monitors(
+    x: i32,
+    y: i32,
+    w: u32,
+    h: u32,
+    monitors: &[(i32, i32, u32, u32)],
+) -> bool {
+    let cx = x + (w as i32) / 2;
+    let cy = y + (h as i32) / 2;
+    let titlebar_y = y + 20;
+    monitors.iter().any(|&(mx, my, mw, mh)| {
+        let max_x = mx + mw as i32;
+        let max_y = my + mh as i32;
+        // Require both the window center and frameless top drag bar to stay reachable on-screen.
+        cx >= mx
+            && cx <= max_x
+            && cy >= my
+            && cy <= max_y
+            && titlebar_y >= my
+            && titlebar_y <= max_y
+            && y >= my - 16
+    })
+}
+
 fn position_visible_on_any_monitor(win: &WebviewWindow, x: i32, y: i32, w: u32, h: u32) -> bool {
     let Ok(monitors) = win.available_monitors() else {
         return false;
     };
-    let cx = x + (w as i32) / 2;
-    let cy = y + (h as i32) / 2;
-    monitors.into_iter().any(|m| {
-        let pos = m.position();
-        let sz = m.size();
-        cx >= pos.x && cx <= pos.x + sz.width as i32 && cy >= pos.y && cy <= pos.y + sz.height as i32
-    })
+    let bounds: Vec<(i32, i32, u32, u32)> = monitors
+        .into_iter()
+        .map(|m| {
+            let pos = m.position();
+            let sz = m.size();
+            (pos.x, pos.y, sz.width, sz.height)
+        })
+        .collect();
+    rect_visible_on_monitors(x, y, w, h, &bounds)
 }
 
 fn restore_window_geometry(win: &WebviewWindow, data_dir: &Path) -> Option<WindowGeometry> {
@@ -195,17 +225,49 @@ async fn get_track_lyrics(path: String) -> Result<Vec<LyricLine>, String> {
 #[tauri::command]
 async fn load_app_state(state: State<'_, AppState>) -> Result<Option<String>, String> {
     let data_dir = state.data_dir.clone();
-    tauri::async_runtime::spawn_blocking(move || load_state_json(&data_dir))
-        .await
-        .map_err(|e| format!("load_app_state join error: {e}"))
+    let lock = Arc::clone(&state.persist_lock);
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = lock.lock().ok();
+        load_state_json(&data_dir)
+    })
+    .await
+    .map_err(|e| format!("load_app_state join error: {e}"))
 }
 
 #[tauri::command]
 async fn save_app_state(state: State<'_, AppState>, json: String) -> Result<(), String> {
     let data_dir = state.data_dir.clone();
-    tauri::async_runtime::spawn_blocking(move || save_state_json(&data_dir, &json))
-        .await
-        .map_err(|e| format!("save_app_state join error: {e}"))?
+    let lock = Arc::clone(&state.persist_lock);
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = lock.lock().ok();
+        save_state_json(&data_dir, &json)
+    })
+    .await
+    .map_err(|e| format!("save_app_state join error: {e}"))?
+}
+
+#[tauri::command]
+async fn load_resume_state(state: State<'_, AppState>) -> Result<Option<String>, String> {
+    let data_dir = state.data_dir.clone();
+    let lock = Arc::clone(&state.persist_lock);
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = lock.lock().ok();
+        load_resume_json(&data_dir)
+    })
+    .await
+    .map_err(|e| format!("load_resume_state join error: {e}"))
+}
+
+#[tauri::command]
+async fn save_resume_state(state: State<'_, AppState>, json: String) -> Result<(), String> {
+    let data_dir = state.data_dir.clone();
+    let lock = Arc::clone(&state.persist_lock);
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = lock.lock().ok();
+        save_resume_json(&data_dir, &json)
+    })
+    .await
+    .map_err(|e| format!("save_resume_state join error: {e}"))?
 }
 
 #[tauri::command]
@@ -219,6 +281,11 @@ fn take_pending_open_paths(state: State<'_, AppState>) -> Vec<String> {
 #[tauri::command]
 fn set_close_to_tray(state: State<'_, AppState>, enabled: bool) {
     state.close_to_tray.store(enabled, Ordering::SeqCst);
+}
+
+#[tauri::command]
+fn watch_library_folders(state: State<'_, AppState>, paths: Vec<String>) {
+    state.watcher.set_paths(paths);
 }
 
 #[tauri::command]
@@ -422,8 +489,8 @@ fn request_graceful_quit(app: &AppHandle) {
     });
 }
 
-fn setup_system_tray(app: &tauri::App) -> tauri::Result<()> {
-    let menu = build_tray_menu(app.handle(), "zh")?;
+fn setup_system_tray(app: &tauri::App, initial_lang: &str) -> tauri::Result<()> {
+    let menu = build_tray_menu(app.handle(), initial_lang)?;
 
     let mut builder = TrayIconBuilder::with_id("kapok-tray")
         .tooltip("Kapok")
@@ -490,15 +557,22 @@ pub fn run() {
             let _ = std::fs::create_dir_all(&cache_dir);
             let _ = std::fs::create_dir_all(&data_dir);
 
+            let initial_tray_lang = peek_saved_lang(&data_dir).unwrap_or_else(|| "zh".to_string());
             let restored_geom = app
                 .get_webview_window("main")
                 .and_then(|win| restore_window_geometry(&win, &data_dir));
 
             let player = Arc::new(MpvPlayer::init(app.handle().clone()));
+            let watch_app = app.handle().clone();
+            let watcher = LibraryWatcher::new(move || {
+                let _ = watch_app.emit("library://changed", ());
+            });
             app.manage(AppState {
                 player,
+                watcher,
                 cache_dir,
                 data_dir,
+                persist_lock: Arc::new(Mutex::new(())),
                 pending_open_paths: Mutex::new(initial_paths.take().unwrap_or_default()),
                 last_window_geom: Mutex::new(restored_geom),
                 close_to_tray: AtomicBool::new(true),
@@ -522,7 +596,7 @@ pub fn run() {
                 }
             }
 
-            if let Err(err) = setup_system_tray(app) {
+            if let Err(err) = setup_system_tray(app, &initial_tray_lang) {
                 eprintln!("[kapok] tray setup skipped: {err}");
             }
             Ok(())
@@ -579,8 +653,11 @@ pub fn run() {
             get_track_lyrics,
             load_app_state,
             save_app_state,
+            load_resume_state,
+            save_resume_state,
             take_pending_open_paths,
             set_close_to_tray,
+            watch_library_folders,
             set_tray_lang,
             quit_app,
             reveal_in_file_manager,
@@ -633,5 +710,17 @@ mod tests {
         assert!(kept.exists(), "output file must be kept");
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn rect_visibility_rejects_unreachable_offscreen_titlebar() {
+        let monitors = [(0, 0, 1920, 1080)];
+        assert!(rect_visible_on_monitors(100, 80, 1160, 740, &monitors));
+        // Slight negative top inset (-8) from snapped frameless windows remains reachable
+        assert!(rect_visible_on_monitors(100, -8, 1160, 740, &monitors));
+        // Center is still inside monitor (cy = 270), but top titlebar is 100px above screen top
+        assert!(!rect_visible_on_monitors(100, -100, 1160, 740, &monitors));
+        // Completely off-screen monitor layout
+        assert!(!rect_visible_on_monitors(2500, 100, 1160, 740, &monitors));
     }
 }

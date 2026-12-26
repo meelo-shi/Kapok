@@ -25,6 +25,8 @@ jobs:
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
 
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
@@ -33,6 +35,15 @@ jobs:
 
       - name: Install frontend dependencies
         run: npm ci
+
+      - name: Frontend typecheck
+        run: npm run typecheck
+
+      - name: Rust unit tests
+        run: cargo test --lib --manifest-path src-tauri/Cargo.toml
+
+      - name: Rust clippy
+        run: cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings
 
       - name: Download libmpv-2.dll (shinchiro winbuild)
         shell: pwsh
@@ -51,10 +62,19 @@ jobs:
           if (-not $asset) { throw "Could not find mpv-dev-x86_64 asset in shinchiro releases" }
           Write-Host "Downloading $($asset.name)..."
           Invoke-WebRequest -Uri $asset.browser_download_url -OutFile mpv-dev.7z -Headers $headers
-          7z e mpv-dev.7z libmpv-2.dll -o"$PWD\mpv-dll" -y | Out-Null
+          7z e mpv-dev.7z libmpv-2.dll -r -o"$PWD\mpv-dll" -y | Out-Null
           if (-not (Test-Path "$PWD\mpv-dll\libmpv-2.dll")) {
             throw "libmpv-2.dll missing after extraction"
           }
+
+      - name: Frontend typecheck
+        run: npm run typecheck
+
+      - name: Rust unit tests
+        run: cargo test --lib --manifest-path src-tauri/Cargo.toml
+
+      - name: Rust clippy
+        run: cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings
 
       - name: Build Kapok (no-bundle)
         run: npx tauri build --no-bundle
@@ -108,6 +128,8 @@ jobs:
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
 
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
@@ -116,6 +138,15 @@ jobs:
 
       - name: Install frontend dependencies
         run: npm ci
+
+      - name: Frontend typecheck
+        run: npm run typecheck
+
+      - name: Rust unit tests
+        run: cargo test --lib --manifest-path src-tauri/Cargo.toml
+
+      - name: Rust clippy
+        run: cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings
 
       - name: Build Kapok (.deb & .AppImage)
         env:
@@ -162,4 +193,4 @@ jobs:
 
             ### 安装与使用 / Downloads
             - **Windows (x64 Portable)**: 下载 `Kapok-${{ github.ref_name }}-windows-x64-portable.zip`，解压后直接双击 `Kapok.exe` 即可运行（已内置 `libmpv-2.dll`）。
-            - **Linux (x64)**: 提供 `.deb`（依赖系统 `libmpv2`）与 `.AppImage`。
+            - **Linux (x64)**: 提供 `.deb`（依赖系统 `libmpv2` 或 `libmpv1`）与 `.AppImage`。

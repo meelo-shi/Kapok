@@ -43,11 +43,9 @@ struct MpvEventProperty {
 
 #[repr(C)]
 struct MpvEventEndFile {
+    // Prefix fields identical across both libmpv1 and libmpv2 ABIs.
     reason: c_int,
     error: c_int,
-    playlist_entry_id: i64,
-    playlist_insert_id: i64,
-    playlist_insert_num_entries: c_int,
 }
 
 #[repr(C)]
@@ -95,7 +93,10 @@ impl MpvApi {
                 #[cfg(windows)]
                 candidates.push(p.join("libmpv-2.dll"));
                 #[cfg(not(windows))]
-                candidates.push(p.join("libmpv.so.2"));
+                {
+                    candidates.push(p.join("libmpv.so.2"));
+                    candidates.push(p.join("libmpv.so.1"));
+                }
             } else {
                 candidates.push(p);
             }
@@ -111,7 +112,9 @@ impl MpvApi {
                 #[cfg(not(windows))]
                 {
                     candidates.push(dir.join("libmpv.so.2"));
+                    candidates.push(dir.join("libmpv.so.1"));
                     candidates.push(dir.join("resources").join("libmpv.so.2"));
+                    candidates.push(dir.join("resources").join("libmpv.so.1"));
                 }
             }
         }
@@ -125,6 +128,7 @@ impl MpvApi {
         #[cfg(not(windows))]
         {
             candidates.push(PathBuf::from("libmpv.so.2"));
+            candidates.push(PathBuf::from("libmpv.so.1"));
             candidates.push(PathBuf::from("libmpv.so"));
         }
 

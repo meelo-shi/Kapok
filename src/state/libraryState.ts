@@ -33,6 +33,7 @@ export interface PersistedState {
   volume: number;
   mode: PlaybackMode;
   resume?: ResumeState | null;
+  savedAt?: number;
 }
 
 function detectDefaultLang(): Lang {
@@ -253,12 +254,35 @@ export function createDefaultState(): PersistedState {
   };
 }
 
-/** Parses and validates a serialized `PersistedState` JSON string with safe fallbacks. */
-export function parsePersistedState(raw: string): PersistedState {
+/** Parses and validates a serialized `PersistedState` JSON string (plus optional fresher `resume.json`). */
+export function parsePersistedState(raw: string, resumeRaw?: string | null): PersistedState {
   const fallback = createDefaultState();
   const settings = fallback.settings;
   try {
     const parsed = JSON.parse(raw) as Partial<PersistedState>;
+    const stateSavedAt =
+      typeof parsed.savedAt === "number" && Number.isFinite(parsed.savedAt) ? parsed.savedAt : 0;
+    let rawResume: ResumeState | null | undefined = parsed.resume;
+    let effectiveSavedAt = stateSavedAt;
+
+    if (resumeRaw) {
+      try {
+        const env = JSON.parse(resumeRaw) as { resume?: ResumeState | null; savedAt?: number };
+        if (
+          env &&
+          typeof env === "object" &&
+          typeof env.savedAt === "number" &&
+          Number.isFinite(env.savedAt) &&
+          env.savedAt >= stateSavedAt &&
+          "resume" in env
+        ) {
+          rawResume = env.resume ?? null;
+          effectiveSavedAt = env.savedAt;
+        }
+      } catch {
+        // Ignore malformed resume.json and fall back to state.json resume
+      }
+    }
     const mergedSettings: AppSettings = {
       ...settings,
       ...(parsed.settings ?? {}),
@@ -294,14 +318,14 @@ export function parsePersistedState(raw: string): PersistedState {
     const tracks = parsed.tracks && typeof parsed.tracks === "object" ? parsed.tracks : {};
     let resume: ResumeState | null = null;
     if (
-      parsed.resume &&
-      typeof parsed.resume.trackId === "string" &&
-      tracks[parsed.resume.trackId]
+      rawResume &&
+      typeof rawResume.trackId === "string" &&
+      tracks[rawResume.trackId]
     ) {
-      const tr = tracks[parsed.resume.trackId];
+      const tr = tracks[rawResume.trackId];
       const rawPos =
-        typeof parsed.resume.positionSec === "number" && Number.isFinite(parsed.resume.positionSec)
-          ? Math.max(0, parsed.resume.positionSec)
+        typeof rawResume.positionSec === "number" && Number.isFinite(rawResume.positionSec)
+          ? Math.max(0, rawResume.positionSec)
           : 0;
       const safePos =
         tr.durationSec > 0 && rawPos >= tr.durationSec - 1.5
@@ -311,11 +335,11 @@ export function parsePersistedState(raw: string): PersistedState {
             : rawPos;
       let playlistId: string | null = null;
       let playlistIndex: number | null = null;
-      if (typeof parsed.resume.playlistId === "string") {
-        const pl = playlists.find((p) => p.id === parsed.resume!.playlistId);
+      if (typeof rawResume.playlistId === "string") {
+        const pl = playlists.find((p) => p.id === rawResume!.playlistId);
         if (pl) {
           playlistId = pl.id;
-          const idx = parsed.resume.playlistIndex;
+          const idx = rawResume.playlistIndex;
           if (typeof idx === "number" && idx >= 0 && idx < pl.trackIds.length && pl.trackIds[idx] === tr.id) {
             playlistIndex = idx;
           } else {
@@ -346,6 +370,7 @@ export function parsePersistedState(raw: string): PersistedState {
           ? parsed.mode
           : "sequential",
       resume,
+      savedAt: effectiveSavedAt,
     };
   } catch {
     return fallback;

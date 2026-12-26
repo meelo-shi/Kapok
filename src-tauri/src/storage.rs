@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 const STATE_FILE: &str = "state.json";
+const RESUME_FILE: &str = "resume.json";
 const WINDOW_FILE: &str = "window.json";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,6 +60,36 @@ pub fn load_state_json(data_dir: &Path) -> Option<String> {
 
 pub fn save_state_json(data_dir: &Path, json: &str) -> Result<(), String> {
     write_atomic(&data_dir.join(STATE_FILE), json.as_bytes())
+}
+
+pub fn load_resume_json(data_dir: &Path) -> Option<String> {
+    let path = data_dir.join(RESUME_FILE);
+    fs::read_to_string(path).ok().filter(|s| !s.trim().is_empty())
+}
+
+pub fn save_resume_json(data_dir: &Path, json: &str) -> Result<(), String> {
+    write_atomic(&data_dir.join(RESUME_FILE), json.as_bytes())
+}
+
+/// Peeks the persisted UI language (`"zh"` or `"en"`) from `state.json` so native chrome such as
+/// the system tray initializes in the user's saved language before the frontend hydrates.
+pub fn peek_saved_lang(data_dir: &Path) -> Option<String> {
+    #[derive(Deserialize)]
+    struct LangSettings {
+        lang: Option<String>,
+    }
+    #[derive(Deserialize)]
+    struct StateLangPeek {
+        settings: Option<LangSettings>,
+    }
+    let raw = load_state_json(data_dir)?;
+    let parsed: StateLangPeek = serde_json::from_str(&raw).ok()?;
+    let lang = parsed.settings?.lang?;
+    if lang.eq_ignore_ascii_case("zh") || lang.eq_ignore_ascii_case("en") {
+        Some(lang.to_ascii_lowercase())
+    } else {
+        None
+    }
 }
 
 pub fn load_window_geometry(data_dir: &Path) -> Option<WindowGeometry> {
@@ -120,6 +151,15 @@ mod tests {
 
         save_state_json(&dir, r#"{"ok":2}"#).unwrap();
         assert_eq!(load_state_json(&dir).as_deref(), Some(r#"{"ok":2}"#));
+
+        save_resume_json(&dir, r#"{"resume":null,"savedAt":123}"#).unwrap();
+        assert_eq!(
+            load_resume_json(&dir).as_deref(),
+            Some(r#"{"resume":null,"savedAt":123}"#)
+        );
+
+        save_state_json(&dir, r#"{"settings":{"lang":"en"}}"#).unwrap();
+        assert_eq!(peek_saved_lang(&dir).as_deref(), Some("en"));
 
         let geom = WindowGeometry {
             width: 1280,

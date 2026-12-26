@@ -59,7 +59,6 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
     favoriteFolderIds,
     expandedFolderIds,
     favoritesExpanded,
-    singlesExpanded,
     searchQuery,
     playback,
   } = store;
@@ -91,27 +90,24 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
     if (!hasQuery) return true;
     return (
       tr.title.toLowerCase().includes(query) ||
-      tr.artist.toLowerCase().includes(query) ||
-      tr.album.toLowerCase().includes(query)
+      tr.artist.toLowerCase().includes(query)
     );
   };
 
   const filteredFolders = useMemo(() => {
-    const filterNode = (folder: FolderGroup, ancestorHit: boolean): FilteredFolderNode | null => {
-      const nameHit = hasQuery && folder.name.toLowerCase().includes(query);
-      const showAllHere = !hasQuery || ancestorHit || nameHit;
+    const filterNode = (folder: FolderGroup): FilteredFolderNode | null => {
       const directTrackIds = folder.trackIds.filter((id) => {
         const tr = tracks[id];
-        return showAllHere ? !!tr : matchTrack(tr);
+        return !hasQuery ? !!tr : matchTrack(tr);
       });
       const subfolders: FilteredFolderNode[] = [];
       if (folder.subfolders) {
         for (const sub of folder.subfolders) {
-          const hit = filterNode(sub, ancestorHit || nameHit);
+          const hit = filterNode(sub);
           if (hit) subfolders.push(hit);
         }
       }
-      if (showAllHere || directTrackIds.length > 0 || subfolders.length > 0) {
+      if (!hasQuery || directTrackIds.length > 0 || subfolders.length > 0) {
         return { folder, allTrackIds: collectFolderTrackIds(folder), directTrackIds, subfolders };
       }
       return null;
@@ -119,7 +115,7 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
 
     const out: FilteredFolderNode[] = [];
     for (const f of folders) {
-      const hit = filterNode(f, false);
+      const hit = filterNode(f);
       if (hit) out.push(hit);
     }
     return out;
@@ -131,11 +127,12 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
   );
 
   const favFolders = useMemo(() => {
+    if (hasQuery) return [];
     const favSet = new Set(favoriteFolderIds);
     const out: FolderGroup[] = [];
     collectFavoritedFolders(folders, favSet, out);
-    return hasQuery ? out.filter((f) => f.name.toLowerCase().includes(query)) : out;
-  }, [folders, favoriteFolderIds, query, hasQuery]);
+    return out;
+  }, [folders, favoriteFolderIds, hasQuery]);
 
   const favTracks = useMemo(
     () => favoriteTrackIds.filter((id) => matchTrack(tracks[id])),
@@ -229,14 +226,12 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
     const isExpanded = hasQuery || expandedFolderIds.has(folder.id);
     const isFav = favoriteFolderIds.includes(folder.id);
     const hasActiveTrack = !!playback.currentTrackId && allTrackIds.includes(playback.currentTrackId);
-    const padLeft = 8 + depth * 16;
-    const childPadLeft = 24 + depth * 16;
+    const hasChildren = subfolders.length > 0 || directTrackIds.length > 0;
 
     return (
       <div key={folder.id}>
         <div
-          className={`sidebar-row folder${hasActiveTrack && !isExpanded ? " active" : ""}`}
-          style={{ paddingLeft: padLeft, minHeight: depth === 0 ? 50 : 44 }}
+          className={`sidebar-row folder${depth > 0 ? " subfolder" : ""}${hasActiveTrack && !isExpanded ? " active" : ""}`}
           role="button"
           tabIndex={0}
           onClick={() => store.toggleFolderExpanded(folder.id)}
@@ -314,8 +309,8 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
           </div>
         </div>
 
-        {isExpanded && (
-          <>
+        {isExpanded && hasChildren && (
+          <div className={`sidebar-tree-children${depth > 0 ? " nested" : ""}`}>
             {subfolders.map((sub) => renderFolderNode(sub, depth + 1))}
             {directTrackIds.map((id) => {
               const tr = tracks[id];
@@ -325,7 +320,6 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
                 <div
                   key={`${folder.id}_${id}`}
                   className={`sidebar-row child${active ? " active" : ""}`}
-                  style={{ paddingLeft: childPadLeft }}
                   onClick={() => store.playTrack(id)}
                   onContextMenu={(e) =>
                     openTrackMenu(e, id, {
@@ -346,7 +340,7 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
                 </div>
               );
             })}
-          </>
+          </div>
         )}
       </div>
     );
@@ -483,8 +477,8 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
                   )}
                 </div>
 
-                {(favoritesExpanded || hasQuery) && (
-                  <>
+                {(favoritesExpanded || hasQuery) && (favFolders.length > 0 || favTracks.length > 0) && (
+                  <div className="sidebar-tree-children">
                     {favFolders.map((ff) => {
                       const fIds = collectFolderTrackIds(ff);
                       return (
@@ -557,7 +551,7 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
                         </div>
                       );
                     })}
-                  </>
+                  </div>
                 )}
                 <div className="sidebar-sep" />
               </>
@@ -566,57 +560,41 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
             {/* Recursive Independent Folders (NO auto-expand on play; auto-expand during search) */}
             {filteredFolders.map((node) => renderFolderNode(node, 0))}
 
-            {/* Implicit Singles Group: 单曲 / Singles */}
+            {/* Loose Single Tracks: displayed directly at top level (no group wrapper) */}
             {filteredSingles.length > 0 && (
               <>
-                <div className="sidebar-sep" />
-                <div
-                  className="sidebar-row folder"
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => store.setSinglesExpanded(!singlesExpanded)}
-                  onKeyDown={onActivateKey(() => store.setSinglesExpanded(!singlesExpanded))}
-                >
-                  <div className="folder-badge">
-                    <IconMusicNote size={16} />
-                  </div>
-                  <div className="sidebar-row-text">
-                    <span className="sidebar-row-title">{t(lang, "singlesGroup")}</span>
-                    <span className="sidebar-row-sub">{formatTrackCount(lang, filteredSingles.length)}</span>
-                  </div>
-                </div>
-                {(singlesExpanded || hasQuery) &&
-                  filteredSingles.map((id) => {
-                    const tr = tracks[id];
-                    if (!tr) return null;
-                    const active = playback.currentTrackId === id;
-                    return (
-                      <div
-                        key={`single_${id}`}
-                        className={`sidebar-row single${active ? " active" : ""}`}
-                        onClick={() => store.playTrack(id)}
-                        onContextMenu={(e) =>
-                          openTrackMenu(e, id, {
-                            id: "remove",
-                            label: t(lang, "menuRemoveFromLib"),
-                            danger: true,
-                            separatorBefore: true,
-                            icon: <IconTrash size={14} />,
-                            onClick: () => store.removeSingleTrack(id),
-                          })
-                        }
-                      >
-                        <div className="cover-thumb" style={{ width: 32, height: 32, borderRadius: 6 }}>
-                          {tr.coverUrl ? <img src={tr.coverUrl} alt="" /> : <IconDiscPlaceholder size={16} />}
-                        </div>
-                        <div className="sidebar-row-text">
-                          <span className="sidebar-row-title child-title">{tr.title}</span>
-                          <span className="sidebar-row-sub">{tr.artist}</span>
-                        </div>
-                        {renderAppendAction([id])}
+                {filteredFolders.length > 0 && <div className="sidebar-sep" />}
+                {filteredSingles.map((id) => {
+                  const tr = tracks[id];
+                  if (!tr) return null;
+                  const active = playback.currentTrackId === id;
+                  return (
+                    <div
+                      key={`single_${id}`}
+                      className={`sidebar-row single${active ? " active" : ""}`}
+                      onClick={() => store.playTrack(id)}
+                      onContextMenu={(e) =>
+                        openTrackMenu(e, id, {
+                          id: "remove",
+                          label: t(lang, "menuRemoveFromLib"),
+                          danger: true,
+                          separatorBefore: true,
+                          icon: <IconTrash size={14} />,
+                          onClick: () => store.removeSingleTrack(id),
+                        })
+                      }
+                    >
+                      <div className="cover-thumb" style={{ width: 34, height: 34, borderRadius: 7 }}>
+                        {tr.coverUrl ? <img src={tr.coverUrl} alt="" /> : <IconDiscPlaceholder size={17} />}
                       </div>
-                    );
-                  })}
+                      <div className="sidebar-row-text">
+                        <span className="sidebar-row-title single-title">{tr.title}</span>
+                        <span className="sidebar-row-sub">{tr.artist}</span>
+                      </div>
+                      {renderAppendAction([id])}
+                    </div>
+                  );
+                })}
               </>
             )}
 
