@@ -12,6 +12,9 @@ Kapok-portable
 Kapok-*-portable.zip
 test-music
 
+# Local notes
+notes/
+
 # IDE / OS
 .vscode/*
 !.vscode/extensions.json
