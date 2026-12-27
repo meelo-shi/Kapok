@@ -12,8 +12,8 @@ Kapok-portable
 Kapok-*-portable.zip
 test-music
 
-# Local notes
-notes/
+# Local experience notes
+EXP/
 
 # IDE / OS
 .vscode/*
