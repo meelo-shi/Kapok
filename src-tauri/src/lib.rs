@@ -7,11 +7,18 @@
 mod library;
 mod player;
 mod single_instance;
+mod spectrogram;
 mod storage;
 mod watcher;
 mod waveform;
 
-use library::{load_track_lyrics, scan_paths as scan_paths_impl, LyricLine, ScanResult};
+use library::{
+    load_lyrics_from_file, load_track_lyrics, move_track_to_folder as move_track_to_folder_impl,
+    read_track_tags as read_track_tags_impl, save_track_tags as save_track_tags_impl,
+    scan_paths as scan_paths_impl, LyricLine, ScanResult, TrackDto, TrackTagUpdate,
+    TrackTagsDetail,
+};
+use spectrogram::{compute_spectrogram, SpectrogramDto};
 use player::{MpvPlayer, PlayerStatus};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -208,6 +215,39 @@ async fn scan_paths(state: State<'_, AppState>, paths: Vec<String>) -> Result<Sc
 }
 
 #[tauri::command]
+async fn read_track_tags(path: String) -> Result<TrackTagsDetail, String> {
+    tauri::async_runtime::spawn_blocking(move || read_track_tags_impl(&path))
+        .await
+        .map_err(|e| format!("read_track_tags join error: {e}"))?
+}
+
+#[tauri::command]
+async fn save_track_tags(
+    state: State<'_, AppState>,
+    path: String,
+    update: TrackTagUpdate,
+) -> Result<TrackDto, String> {
+    let cache_dir = state.cache_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || save_track_tags_impl(&path, update, &cache_dir))
+        .await
+        .map_err(|e| format!("save_track_tags join error: {e}"))?
+}
+
+#[tauri::command]
+async fn move_track_to_folder(source_path: String, target_dir: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || move_track_to_folder_impl(&source_path, &target_dir))
+        .await
+        .map_err(|e| format!("move_track_to_folder join error: {e}"))?
+}
+
+#[tauri::command]
+async fn get_spectrogram(path: String) -> Result<SpectrogramDto, String> {
+    tauri::async_runtime::spawn_blocking(move || compute_spectrogram(&path))
+        .await
+        .map_err(|e| format!("get_spectrogram join error: {e}"))?
+}
+
+#[tauri::command]
 async fn get_waveform_peaks(state: State<'_, AppState>, path: String) -> Result<Option<Vec<f32>>, String> {
     let cache_dir = state.cache_dir.clone();
     tauri::async_runtime::spawn_blocking(move || waveform::extract_peaks(&path, &cache_dir))
@@ -220,6 +260,28 @@ async fn get_track_lyrics(path: String) -> Result<Vec<LyricLine>, String> {
     tauri::async_runtime::spawn_blocking(move || load_track_lyrics(&path))
         .await
         .map_err(|e| format!("lyrics join error: {e}"))
+}
+
+#[tauri::command]
+async fn get_lyrics_from_file(path: String) -> Result<Vec<LyricLine>, String> {
+    tauri::async_runtime::spawn_blocking(move || load_lyrics_from_file(&path))
+        .await
+        .map_err(|e| format!("custom lyrics join error: {e}"))
+}
+
+#[tauri::command]
+fn set_now_playing_title(app: AppHandle, title: Option<String>) {
+    let label = title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Kapok");
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.set_title(label);
+    }
+    if let Some(tray) = app.tray_by_id("kapok-tray") {
+        let _ = tray.set_tooltip(Some(label));
+    }
 }
 
 #[tauri::command]
@@ -649,8 +711,14 @@ pub fn run() {
             player_seek,
             player_set_volume,
             scan_paths,
+            read_track_tags,
+            save_track_tags,
+            move_track_to_folder,
+            get_spectrogram,
             get_waveform_peaks,
             get_track_lyrics,
+            get_lyrics_from_file,
+            set_now_playing_title,
             load_app_state,
             save_app_state,
             load_resume_state,

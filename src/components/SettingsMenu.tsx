@@ -43,10 +43,8 @@ const TAG_LABEL_MAP: Record<TrackTagKey, I18nKey> = {
   sampleRate: "tagSampleRate",
   bitrate: "tagBitrate",
   channels: "tagChannels",
-  encoding: "tagEncoding",
   fileSize: "tagFileSize",
   year: "tagYear",
-  genre: "tagGenre",
 };
 
 interface ChoiceOption<T> {
@@ -200,7 +198,11 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
   const tagBadge = tagCount === 0 ? t(lang, "tagCountOff") : lang === "zh" ? `${tagCount} 项` : `${tagCount}`;
   const activeAccentMeta = ACCENT_META[settings.accent];
   const activeAccentDot = settings.theme === "dark" ? activeAccentMeta.dark : activeAccentMeta.light;
-  const bgBadge = settings.bgImageUrl ? `${settings.bgOpacity}%` : t(lang, "bgNone");
+  const bgBadge = settings.bgImageUrl
+    ? `${settings.bgOpacity}%`
+    : settings.windowOpacity < 100
+      ? `${settings.windowOpacity}%`
+      : t(lang, "bgNone");
 
   return (
     <div
@@ -238,7 +240,7 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
           "accent",
           <IconPalette size={15} />,
           t(lang, "menuAccent"),
-          <span className="accent-dot" style={{ backgroundColor: activeAccentDot }} />,
+          <span className="accent-dot" style={{ background: activeAccentDot }} />,
         )}
         {renderSubTrigger("background", <IconImage size={15} />, t(lang, "menuBackground"), bgBadge)}
 
@@ -394,7 +396,7 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
               const swatch = settings.theme === "dark" ? meta.dark : meta.light;
               return (
                 <button key={id} type="button" className="menu-item" onClick={() => store.setAccent(id)}>
-                  <span className="accent-dot" style={{ backgroundColor: swatch }} />
+                  <span className="accent-dot" style={{ background: swatch }} />
                   <span className="menu-item-label">{t(lang, meta.label)}</span>
                   {settings.accent === id && <IconCheck size={14} />}
                 </button>
@@ -414,6 +416,21 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
                 <IconImage size={14} />
                 <span className="menu-item-label">{t(lang, "bgPick")}</span>
               </button>
+              <div className="menu-sep" />
+              <div className="menu-slider-row">
+                <div className="menu-slider-head">
+                  <span>{t(lang, "windowOpacity")}</span>
+                  <span style={{ fontVariantNumeric: "tabular-nums" }}>{settings.windowOpacity}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={60}
+                  max={100}
+                  value={settings.windowOpacity}
+                  className="menu-slider"
+                  onChange={(e) => store.setWindowOpacity(Number(e.target.value))}
+                />
+              </div>
               {settings.bgImageUrl && (
                 <>
                   <div className="menu-sep" />

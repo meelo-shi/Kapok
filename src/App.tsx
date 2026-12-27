@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { isTauri, winStartDragging, winToggleMaximize } from "./lib/tauri";
 import { t } from "./theme/i18n";
 import { IconSidebarToggle } from "./theme/icons";
-import type { ContextMenuEntry } from "./types/player";
+import type { ContextMenuEntry, Track } from "./types/player";
 import { useZeotropeStore } from "./state/useStore";
 import { ContextMenu } from "./components/ContextMenu";
 import { PlayerBar } from "./components/PlayerBar";
@@ -15,6 +15,8 @@ import { PlaylistTabs } from "./components/PlaylistTabs";
 import { PlaylistView } from "./components/PlaylistView";
 import { SettingsMenu } from "./components/SettingsMenu";
 import { Sidebar } from "./components/Sidebar";
+import { SpectrogramModal } from "./components/SpectrogramModal";
+import { TagEditorModal } from "./components/TagEditorModal";
 import { WindowControls } from "./components/WindowControls";
 import { ZoetropeView } from "./components/ZoetropeView";
 
@@ -31,11 +33,27 @@ export function App() {
 
   const [settingsAnchor, setSettingsAnchor] = useState<DOMRect | null>(null);
   const [ctxMenu, setCtxMenu] = useState<MenuPopup | null>(null);
+  const [editingTrackId, setEditingTrackId] = useState<string | null>(null);
+  const [spectrogramTrackId, setSpectrogramTrackId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
   const openContextMenu = useCallback((x: number, y: number, entries: ContextMenuEntry[]) => {
     setSettingsAnchor(null);
     setCtxMenu({ x, y, entries });
+  }, []);
+
+  const openTagEditor = useCallback((tr: Track) => {
+    setCtxMenu(null);
+    setSettingsAnchor(null);
+    setSpectrogramTrackId(null);
+    setEditingTrackId(tr.id);
+  }, []);
+
+  const openSpectrogram = useCallback((tr: Track) => {
+    setCtxMenu(null);
+    setSettingsAnchor(null);
+    setEditingTrackId(null);
+    setSpectrogramTrackId(tr.id);
   }, []);
 
   const toggleSettings = useCallback((anchor: DOMRect) => {
@@ -46,7 +64,7 @@ export function App() {
   const storeRef = useRef(store);
   storeRef.current = store;
   const popupOpenRef = useRef(false);
-  popupOpenRef.current = !!settingsAnchor || !!ctxMenu;
+  popupOpenRef.current = !!settingsAnchor || !!ctxMenu || !!editingTrackId || !!spectrogramTrackId;
 
   // Keyboard shortcuts (Space, Esc, ArrowLeft/Right in Zoetrope) — registered once
   useEffect(() => {
@@ -120,15 +138,21 @@ export function App() {
   }, []);
 
   const hasBgImage = !!settings.bgImageUrl && settings.bgOpacity > 0;
-  const paneAlpha = hasBgImage ? Math.max(0.55, 1 - settings.bgOpacity / 100) : 1;
-  const sidebarAlpha = hasBgImage ? Math.max(0.60, paneAlpha) : 1;
-  const playerAlpha = hasBgImage ? Math.max(0.72, paneAlpha) : 1;
+  const isTranslucent = settings.windowOpacity < 100;
+  const winAlpha = Math.max(0.6, Math.min(1, settings.windowOpacity / 100));
+  const paneAlpha = hasBgImage ? Math.max(0.55, 1 - settings.bgOpacity / 100) * winAlpha : winAlpha;
+  const sidebarAlpha = hasBgImage ? Math.max(0.6, 1 - settings.bgOpacity / 100) * winAlpha : Math.max(0.56, winAlpha - 0.04);
+  const playerAlpha = hasBgImage ? Math.max(0.72, 1 - settings.bgOpacity / 100) * winAlpha : Math.min(1, winAlpha + 0.06);
+
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-translucent", isTranslucent);
+  }, [isTranslucent]);
 
   return (
     <div
-      className={`app-shell${hasBgImage ? " has-bg-image" : ""}`}
+      className={`app-shell${hasBgImage ? " has-bg-image" : ""}${isTranslucent ? " is-translucent" : ""}`}
       style={
-        hasBgImage
+        hasBgImage || isTranslucent
           ? ({
               "--bg-pane-alpha": String(paneAlpha),
               "--bg-sidebar-alpha": String(sidebarAlpha),
@@ -149,7 +173,12 @@ export function App() {
       )}
       <div className="app-scale-root">
         <div className="app-body">
-          <Sidebar store={store} onContextMenu={openContextMenu} />
+          <Sidebar
+            store={store}
+            onContextMenu={openContextMenu}
+            onEditTrackTags={openTagEditor}
+            onOpenSpectrogram={openSpectrogram}
+          />
 
           <main className="main-panel">
             {/* Frameless custom top bar: [expand?] [playlist tabs +] ... [⚙ — □ ×] */}
@@ -187,13 +216,19 @@ export function App() {
               />
             </header>
 
-            <PlaylistView store={store} onContextMenu={openContextMenu} />
+            <PlaylistView
+              store={store}
+              onContextMenu={openContextMenu}
+              onEditTrackTags={openTagEditor}
+              onOpenSpectrogram={openSpectrogram}
+            />
           </main>
 
           <ZoetropeView
             store={store}
             settingsOpen={!!settingsAnchor}
             onToggleSettings={toggleSettings}
+            onContextMenu={openContextMenu}
           />
         </div>
 
@@ -215,6 +250,35 @@ export function App() {
           entries={ctxMenu.entries}
           onClose={() => setCtxMenu(null)}
         />
+      )}
+
+      {editingTrackId && store.tracks[editingTrackId] && (
+        <TagEditorModal
+          track={store.tracks[editingTrackId]}
+          lang={lang}
+          onSave={store.updateTrackTags}
+          onClose={() => setEditingTrackId(null)}
+        />
+      )}
+
+      {spectrogramTrackId && store.tracks[spectrogramTrackId] && (
+        <SpectrogramModal
+          track={store.tracks[spectrogramTrackId]}
+          lang={lang}
+          onClose={() => setSpectrogramTrackId(null)}
+        />
+      )}
+
+      {store.toast && (
+        <div
+          key={store.toast.id}
+          className={`app-toast ${store.toast.kind}`}
+          role="status"
+          aria-live="polite"
+        >
+          <span className="app-toast-dot" />
+          <span>{store.toast.message}</span>
+        </div>
       )}
 
       {dragOver && (

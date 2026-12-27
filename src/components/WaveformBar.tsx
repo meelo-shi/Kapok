@@ -320,9 +320,9 @@ export function WaveformBar({
         </>
       )}
 
-      {/* Pointer hot zone */}
+      {/* Pointer hot zone (widens to cover full waveform height while expanded) */}
       <div
-        className="seekbar-hit"
+        className={`seekbar-hit${showWave ? " expanded-wave" : ""}`}
         onPointerEnter={handlePointerEnter}
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}

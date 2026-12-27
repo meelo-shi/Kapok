@@ -33,7 +33,119 @@ export interface PersistedState {
   volume: number;
   mode: PlaybackMode;
   resume?: ResumeState | null;
+  customLyrics?: Record<string, string>;
   savedAt?: number;
+}
+
+export interface ShuffleSession {
+  playlistId: string;
+  length: number;
+  history: number[];
+  cursor: number;
+  bag: number[];
+}
+
+const MAX_SHUFFLE_HISTORY = 200;
+
+function shuffledIndices(length: number, excludeIndex?: number): number[] {
+  const arr: number[] = [];
+  for (let i = 0; i < length; i += 1) {
+    if (excludeIndex !== undefined && i === excludeIndex && length > 1) continue;
+    arr.push(i);
+  }
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+/**
+ * Steps a Fisher-Yates shuffle bag with reversible playback history so every track in the
+ * playlist plays once per cycle without consecutive repeats and `Previous` walks back through
+ * the actual songs heard.
+ */
+export function stepShuffleSession(
+  prevSession: ShuffleSession | null,
+  playlistId: string,
+  length: number,
+  currentIdx: number | null,
+  dir: 1 | -1,
+): { nextIndex: number | null; session: ShuffleSession | null } {
+  if (length <= 0) return { nextIndex: null, session: null };
+  if (length === 1) return { nextIndex: 0, session: null };
+
+  const validCurrent = currentIdx !== null && currentIdx >= 0 && currentIdx < length ? currentIdx : null;
+  let session: ShuffleSession;
+  if (
+    prevSession &&
+    prevSession.playlistId === playlistId &&
+    prevSession.length === length &&
+    (validCurrent === null || prevSession.history[prevSession.cursor] === validCurrent)
+  ) {
+    session = {
+      playlistId,
+      length,
+      history: prevSession.history.slice(),
+      cursor: prevSession.cursor,
+      bag: prevSession.bag.slice(),
+    };
+  } else if (validCurrent !== null) {
+    session = {
+      playlistId,
+      length,
+      history: [validCurrent],
+      cursor: 0,
+      bag: shuffledIndices(length, validCurrent),
+    };
+  } else {
+    session = {
+      playlistId,
+      length,
+      history: [],
+      cursor: -1,
+      bag: shuffledIndices(length),
+    };
+  }
+
+  if (dir < 0) {
+    if (session.cursor > 0) {
+      session.cursor -= 1;
+      return { nextIndex: session.history[session.cursor], session };
+    }
+    if (session.bag.length === 0) {
+      session.bag = shuffledIndices(length, validCurrent ?? undefined);
+    }
+    const prevIdx = session.bag.pop()!;
+    session.history.unshift(prevIdx);
+    if (session.history.length > MAX_SHUFFLE_HISTORY) {
+      session.history.pop();
+    }
+    session.cursor = 0;
+    return { nextIndex: prevIdx, session };
+  }
+
+  if (session.cursor >= 0 && session.cursor < session.history.length - 1) {
+    session.cursor += 1;
+    return { nextIndex: session.history[session.cursor], session };
+  }
+
+  if (session.bag.length === 0) {
+    session.bag = shuffledIndices(length);
+    if (validCurrent !== null && session.bag.length > 1 && session.bag[session.bag.length - 1] === validCurrent) {
+      [session.bag[session.bag.length - 1], session.bag[0]] = [
+        session.bag[0],
+        session.bag[session.bag.length - 1],
+      ];
+    }
+  }
+  const nextIdx = session.bag.pop()!;
+  session.history.push(nextIdx);
+  if (session.history.length > MAX_SHUFFLE_HISTORY) {
+    session.history.shift();
+  }
+  session.cursor = session.history.length - 1;
+  return { nextIndex: nextIdx, session };
 }
 
 function detectDefaultLang(): Lang {
@@ -50,6 +162,7 @@ function defaultSettings(): AppSettings {
     bgImagePath: null,
     bgOpacity: 18,
     bgBlur: 0,
+    windowOpacity: 100,
     lang: detectDefaultLang(),
     waveformEnabled: true,
     closeToTray: true,
@@ -189,6 +302,25 @@ export function pruneTrackRecord(
   return next;
 }
 
+export function pruneStringRecord(
+  record: Record<string, string>,
+  keepIds: Set<string>,
+): Record<string, string> {
+  let changed = false;
+  for (const id of Object.keys(record)) {
+    if (!keepIds.has(id)) {
+      changed = true;
+      break;
+    }
+  }
+  if (!changed) return record;
+  const next: Record<string, string> = {};
+  for (const [id, val] of Object.entries(record)) {
+    if (keepIds.has(id)) next[id] = val;
+  }
+  return next;
+}
+
 export function stripTransientTrackUrls(tracks: Record<string, Track>): Record<string, Track> {
   const out: Record<string, Track> = {};
   for (const [id, tr] of Object.entries(tracks)) {
@@ -251,6 +383,7 @@ export function createDefaultState(): PersistedState {
     volume: 0.78,
     mode: "sequential",
     resume: null,
+    customLyrics: {},
   };
 }
 
@@ -299,6 +432,10 @@ export function parsePersistedState(raw: string, resumeRaw?: string | null): Per
         typeof parsed.settings?.bgBlur === "number"
           ? Math.max(0, Math.min(20, parsed.settings.bgBlur))
           : 0,
+      windowOpacity:
+        typeof parsed.settings?.windowOpacity === "number"
+          ? Math.max(60, Math.min(100, Math.round(parsed.settings.windowOpacity)))
+          : 100,
       closeToTray:
         typeof parsed.settings?.closeToTray === "boolean" ? parsed.settings.closeToTray : true,
       playlistViewMode:
@@ -355,6 +492,14 @@ export function parsePersistedState(raw: string, resumeRaw?: string | null): Per
         positionSec: safePos,
       };
     }
+    const customLyrics: Record<string, string> = {};
+    if (parsed.customLyrics && typeof parsed.customLyrics === "object") {
+      for (const [k, v] of Object.entries(parsed.customLyrics)) {
+        if (typeof v === "string" && v.trim().length > 0 && tracks[k]) {
+          customLyrics[k] = v;
+        }
+      }
+    }
     return {
       settings: mergedSettings,
       tracks,
@@ -370,6 +515,7 @@ export function parsePersistedState(raw: string, resumeRaw?: string | null): Per
           ? parsed.mode
           : "sequential",
       resume,
+      customLyrics,
       savedAt: effectiveSavedAt,
     };
   } catch {

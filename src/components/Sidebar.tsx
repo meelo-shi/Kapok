@@ -8,6 +8,7 @@ import { formatTrackCount, t } from "../theme/i18n";
 import {
   IconClose,
   IconDiscPlaceholder,
+  IconEdit,
   IconFolder,
   IconFolderOutline,
   IconHeart,
@@ -16,6 +17,7 @@ import {
   IconReplacePlay,
   IconSearch,
   IconSidebarToggle,
+  IconSpectrum,
   IconTrash,
 } from "../theme/icons";
 import type { ContextMenuEntry, FolderGroup, Track } from "../types/player";
@@ -35,6 +37,14 @@ function collectFavoritedFolders(list: FolderGroup[], favSet: Set<string>, out: 
   }
 }
 
+function collectAllFoldersFlat(list: FolderGroup[], out: FolderGroup[] = []): FolderGroup[] {
+  for (const f of list) {
+    out.push(f);
+    if (f.subfolders) collectAllFoldersFlat(f.subfolders, out);
+  }
+  return out;
+}
+
 function onActivateKey(action: () => void) {
   return (e: KeyboardEvent) => {
     if (e.key === "Enter" || e.key === " ") {
@@ -47,9 +57,11 @@ function onActivateKey(action: () => void) {
 interface SidebarProps {
   store: ZeotropeStore;
   onContextMenu: (x: number, y: number, entries: ContextMenuEntry[]) => void;
+  onEditTrackTags: (track: Track) => void;
+  onOpenSpectrogram: (track: Track) => void;
 }
 
-export function Sidebar({ store, onContextMenu }: SidebarProps) {
+export function Sidebar({ store, onContextMenu, onEditTrackTags, onOpenSpectrogram }: SidebarProps) {
   const {
     settings,
     tracks,
@@ -68,8 +80,18 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
   const [draftQuery, setDraftQuery] = useState(searchQuery);
   const [isComposing, setIsComposing] = useState(false);
   const [draggingResize, setDraggingResize] = useState(false);
+  const [draggingTrack, setDraggingTrack] = useState<{
+    track: Track;
+    clientX: number;
+    clientY: number;
+  } | null>(null);
+  const [dropTargetPath, setDropTargetPath] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const resizeCleanupRef = useRef<(() => void) | null>(null);
+  const trackDragCleanupRef = useRef<(() => void) | null>(null);
+  const suppressTrackClickRef = useRef(false);
+
+  const allFoldersFlat = useMemo(() => collectAllFoldersFlat(folders), [folders]);
 
   useEffect(() => {
     if (searchOpen) searchInputRef.current?.focus();
@@ -79,6 +101,8 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
     return () => {
       resizeCleanupRef.current?.();
       resizeCleanupRef.current = null;
+      trackDragCleanupRef.current?.();
+      trackDragCleanupRef.current = null;
     };
   }, []);
 
@@ -192,6 +216,32 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
     ]);
   };
 
+  const renderTrackActions = (trackId: string) => {
+    const isFav = favoriteTrackIds.includes(trackId);
+    return (
+      <div className="sidebar-row-actions" onClick={(e) => e.stopPropagation()}>
+        <button
+          type="button"
+          className={`icon-btn${isFav ? " heart-active" : ""}`}
+          style={{ width: 24, height: 24 }}
+          title={t(lang, isFav ? "tipUnfav" : "tipFav")}
+          onClick={() => store.toggleFavoriteTrack(trackId)}
+        >
+          <IconHeart size={13} filled={isFav} />
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          style={{ width: 24, height: 24 }}
+          title={t(lang, "tipAppend")}
+          onClick={() => store.appendToActivePlaylist([trackId])}
+        >
+          <IconPlus size={13} />
+        </button>
+      </div>
+    );
+  };
+
   const renderAppendAction = (trackIds: string[]) => (
     <div className="sidebar-row-actions" onClick={(e) => e.stopPropagation()}>
       <button
@@ -206,19 +256,136 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
     </div>
   );
 
-  const openTrackMenu = (e: React.MouseEvent, id: string, trailingEntry: ContextMenuEntry) => {
+  const handleTrackPointerDown = (
+    e: React.PointerEvent<HTMLDivElement>,
+    tr: Track,
+    sourceFolderPath?: string,
+  ) => {
+    if (e.button !== 0 || (allFoldersFlat.length === 0 && !sourceFolderPath)) return;
+    if ((e.target as HTMLElement).closest("button")) return;
+
+    trackDragCleanupRef.current?.();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let active = false;
+
+    const findFolderAt = (x: number, y: number): string | null => {
+      const el = document.elementFromPoint(x, y) as HTMLElement | null;
+      const folderRow = el?.closest<HTMLElement>("[data-folder-path]");
+      return folderRow?.dataset.folderPath ?? null;
+    };
+
+    const isOverSidebarList = (x: number, y: number): boolean => {
+      const el = document.elementFromPoint(x, y) as HTMLElement | null;
+      return !!el?.closest(".sidebar-list");
+    };
+
+    const onMove = (ev: PointerEvent) => {
+      if (!active && Math.hypot(ev.clientX - startX, ev.clientY - startY) >= 6) {
+        active = true;
+        suppressTrackClickRef.current = true;
+      }
+      if (!active) return;
+      const scale = settings.uiScale || 1;
+      setDraggingTrack({
+        track: tr,
+        clientX: ev.clientX / scale,
+        clientY: ev.clientY / scale,
+      });
+      setDropTargetPath(findFolderAt(ev.clientX, ev.clientY));
+    };
+
+    const cleanup = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      trackDragCleanupRef.current = null;
+    };
+
+    const resetSuppressClick = () => {
+      window.setTimeout(() => {
+        suppressTrackClickRef.current = false;
+      }, 0);
+    };
+
+    const onUp = (ev: PointerEvent) => {
+      cleanup();
+      const targetPath = active ? findFolderAt(ev.clientX, ev.clientY) : null;
+      const droppedOnSidebarBlank = active && !targetPath && isOverSidebarList(ev.clientX, ev.clientY);
+      setDraggingTrack(null);
+      setDropTargetPath(null);
+      if (active) resetSuppressClick();
+      if (active && targetPath) {
+        void store.moveTrackToFolder(tr.id, targetPath);
+      } else if (droppedOnSidebarBlank && sourceFolderPath) {
+        void store.moveTrackOutOfFolder(tr.id, sourceFolderPath);
+      }
+    };
+
+    const onCancel = () => {
+      cleanup();
+      if (active) resetSuppressClick();
+      setDraggingTrack(null);
+      setDropTargetPath(null);
+    };
+
+    trackDragCleanupRef.current = cleanup;
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+  };
+
+  const openTrackMenu = (
+    e: React.MouseEvent,
+    id: string,
+    trailingEntry: ContextMenuEntry,
+    sourceFolderPath?: string,
+  ) => {
     e.preventDefault();
     e.stopPropagation();
-    onContextMenu(e.clientX, e.clientY, [
-      { id: "play", label: t(lang, "menuPlayNow"), onClick: () => store.playTrack(id) },
-      {
-        id: "append",
-        label: t(lang, "tipAppend"),
-        icon: <IconPlus size={14} />,
-        onClick: () => store.appendToActivePlaylist([id]),
-      },
-      trailingEntry,
-    ]);
+    const tr = tracks[id];
+    const items: ContextMenuEntry[] = [];
+    if (tr) {
+      const moveChildren: ContextMenuEntry[] = [];
+      if (sourceFolderPath) {
+        moveChildren.push({
+          id: "move_out",
+          label: t(lang, "menuMoveOutOfFolder"),
+          onClick: () => void store.moveTrackOutOfFolder(tr.id, sourceFolderPath),
+        });
+      }
+      for (const f of allFoldersFlat) {
+        if (sourceFolderPath && f.path === sourceFolderPath) continue;
+        moveChildren.push({
+          id: `move_${f.id}`,
+          label: f.name,
+          separatorBefore: moveChildren.length === 1 && !!sourceFolderPath,
+          onClick: () => void store.moveTrackToFolder(tr.id, f.path),
+        });
+      }
+      if (moveChildren.length > 0) {
+        items.push({
+          id: "move-to-folder",
+          label: t(lang, "menuMoveToFolder"),
+          icon: <IconFolderOutline size={14} />,
+          children: moveChildren,
+        });
+      }
+      items.push({
+        id: "edit-tags",
+        label: t(lang, "menuEditTags"),
+        icon: <IconEdit size={14} />,
+        onClick: () => onEditTrackTags(tr),
+      });
+      items.push({
+        id: "spectrogram",
+        label: t(lang, "menuSpectrogram"),
+        icon: <IconSpectrum size={14} />,
+        onClick: () => onOpenSpectrogram(tr),
+      });
+    }
+    items.push(trailingEntry);
+    onContextMenu(e.clientX, e.clientY, items);
   };
 
   const renderFolderNode = (node: FilteredFolderNode, depth: number): ReactNode => {
@@ -231,7 +398,10 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
     return (
       <div key={folder.id}>
         <div
-          className={`sidebar-row folder${depth > 0 ? " subfolder" : ""}${hasActiveTrack && !isExpanded ? " active" : ""}`}
+          data-folder-path={folder.path}
+          className={`sidebar-row folder${depth > 0 ? " subfolder" : ""}${
+            hasActiveTrack && !isExpanded ? " active" : ""
+          }${dropTargetPath === folder.path ? " drop-target" : ""}`}
           role="button"
           tabIndex={0}
           onClick={() => store.toggleFolderExpanded(folder.id)}
@@ -320,23 +490,35 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
                 <div
                   key={`${folder.id}_${id}`}
                   className={`sidebar-row child${active ? " active" : ""}`}
-                  onClick={() => store.playTrack(id)}
+                  onPointerDown={(e) => handleTrackPointerDown(e, tr, folder.path)}
+                  onClick={() => {
+                    if (suppressTrackClickRef.current) {
+                      suppressTrackClickRef.current = false;
+                      return;
+                    }
+                    store.playTrack(id);
+                  }}
                   onContextMenu={(e) =>
-                    openTrackMenu(e, id, {
-                      id: "remove",
-                      label: t(lang, "menuRemoveFromLib"),
-                      danger: true,
-                      separatorBefore: true,
-                      icon: <IconTrash size={14} />,
-                      onClick: () => store.removeTrackFromFolder(folder.id, id),
-                    })
+                    openTrackMenu(
+                      e,
+                      id,
+                      {
+                        id: "remove",
+                        label: t(lang, "menuRemoveFromLib"),
+                        danger: true,
+                        separatorBefore: true,
+                        icon: <IconTrash size={14} />,
+                        onClick: () => store.removeTrackFromFolder(folder.id, id),
+                      },
+                      folder.path,
+                    )
                   }
                 >
                   <div className="sidebar-row-text">
                     <span className="sidebar-row-title child-title">{tr.title}</span>
                     <span className="sidebar-row-sub">{tr.artist}</span>
                   </div>
-                  {renderAppendAction([id])}
+                  {renderTrackActions(id)}
                 </div>
               );
             })}
@@ -547,7 +729,7 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
                             <span className="sidebar-row-title child-title">{tr.title}</span>
                             <span className="sidebar-row-sub">{tr.artist}</span>
                           </div>
-                          {renderAppendAction([id])}
+                          {renderTrackActions(id)}
                         </div>
                       );
                     })}
@@ -572,7 +754,14 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
                     <div
                       key={`single_${id}`}
                       className={`sidebar-row single${active ? " active" : ""}`}
-                      onClick={() => store.playTrack(id)}
+                      onPointerDown={(e) => handleTrackPointerDown(e, tr)}
+                      onClick={() => {
+                        if (suppressTrackClickRef.current) {
+                          suppressTrackClickRef.current = false;
+                          return;
+                        }
+                        store.playTrack(id);
+                      }}
                       onContextMenu={(e) =>
                         openTrackMenu(e, id, {
                           id: "remove",
@@ -591,7 +780,7 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
                         <span className="sidebar-row-title single-title">{tr.title}</span>
                         <span className="sidebar-row-sub">{tr.artist}</span>
                       </div>
-                      {renderAppendAction([id])}
+                      {renderTrackActions(id)}
                     </div>
                   );
                 })}
@@ -616,6 +805,25 @@ export function Sidebar({ store, onContextMenu }: SidebarProps) {
         className={`sidebar-resizer${draggingResize ? " dragging" : ""}`}
         onPointerDown={startResize}
       />
+
+      {draggingTrack && (
+        <div
+          className="drag-ghost-card"
+          style={{ left: draggingTrack.clientX, top: draggingTrack.clientY }}
+        >
+          <div className="cover-thumb" style={{ width: 28, height: 28, borderRadius: 5 }}>
+            {draggingTrack.track.coverUrl ? (
+              <img src={draggingTrack.track.coverUrl} alt="" draggable={false} />
+            ) : (
+              <IconDiscPlaceholder size={14} />
+            )}
+          </div>
+          <div className="player-now-text">
+            <span className="player-now-title">{draggingTrack.track.title}</span>
+            <span className="player-now-artist">{draggingTrack.track.artist}</span>
+          </div>
+        </div>
+      )}
     </aside>
   );
 }

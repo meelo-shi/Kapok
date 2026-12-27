@@ -15,6 +15,7 @@ import {
   pickFilesDialog,
   pickFoldersDialog,
   pickImageDialog,
+  pickLyricsDialog,
   toAssetUrl,
 } from "../lib/tauri";
 import { linearToDb } from "../lib/format";
@@ -35,6 +36,7 @@ import {
   type RowWidthMode,
   type Track,
   type TrackTagKey,
+  type TrackTagUpdate,
   type UiScale,
 } from "../types/player";
 import {
@@ -50,13 +52,22 @@ import {
   normalizePathKey,
   parsePersistedState,
   pickNextPlaylistIndex,
+  pruneStringRecord,
   pruneTrackRecord,
   removeFolderInTree,
   removeTrackInTree,
   resolvePlayingPlaylist,
+  stepShuffleSession,
   stripTransientTrackUrls,
   type PersistedState,
+  type ShuffleSession,
 } from "./libraryState";
+
+export interface ToastNotice {
+  id: number;
+  message: string;
+  kind: "info" | "error";
+}
 
 export { collectFolderTrackIds };
 
@@ -70,14 +81,17 @@ export function useZeotropeStore() {
   const [favoriteFolderIds, setFavoriteFolderIds] = useState<string[]>(initial.favoriteFolderIds);
   const [playlists, setPlaylists] = useState<Playlist[]>(initial.playlists);
   const [activePlaylistId, setActivePlaylistId] = useState<string>(initial.activePlaylistId);
+  const [customLyrics, setCustomLyrics] = useState<Record<string, string>>(initial.customLyrics ?? {});
   const [expandedFolderIds, setExpandedFolderIds] = useState<Set<string>>(() => new Set());
   const [favoritesExpanded, setFavoritesExpanded] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [zoetropeOpen, setZoetropeOpen] = useState(false);
+  const [toast, setToast] = useState<ToastNotice | null>(null);
   const [lyricsState, setLyricsState] = useState<{ trackId: string | null; lines: LyricLine[] }>({
     trackId: null,
     lines: [],
   });
+  const [lyricsVersion, setLyricsVersion] = useState(0);
   const [slideDirHint, setSlideDirHint] = useState<{ dir: 1 | -1; at: number }>({ dir: 1, at: 0 });
 
   const [playback, setPlayback] = useState<PlaybackState>(() => {
@@ -109,6 +123,8 @@ export function useZeotropeStore() {
   const lastWatchedKeyRef = useRef<string>("");
   const refreshingRef = useRef(false);
   const refreshQueuedRef = useRef(false);
+  const shuffleSessionRef = useRef<ShuffleSession | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
   const requestedWaveformIdRef = useRef<string | null>(null);
   const requestedLyricsIdRef = useRef<string | null>(null);
 
@@ -130,6 +146,7 @@ export function useZeotropeStore() {
     playlists,
     activePlaylist,
     activePlaylistId,
+    customLyrics,
     playback,
     zoetropeOpen,
   });
@@ -143,9 +160,28 @@ export function useZeotropeStore() {
     playlists,
     activePlaylist,
     activePlaylistId,
+    customLyrics,
     playback,
     zoetropeOpen,
   };
+
+  const showToast = useCallback((message: string, kind: "info" | "error" = "info") => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    setToast({ id: Date.now(), message, kind });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 2800);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const nextPersistTs = useCallback(() => {
     const ts = Math.max(lastPersistTsRef.current + 1, Date.now());
@@ -180,6 +216,7 @@ export function useZeotropeStore() {
       volume: cur.playback.volume,
       mode: cur.playback.mode,
       resume: buildResumeSnapshot(),
+      customLyrics: cur.customLyrics,
       savedAt: nextPersistTs(),
     };
   }, [buildResumeSnapshot, nextPersistTs]);
@@ -302,6 +339,20 @@ export function useZeotropeStore() {
     void backend.setTrayLang(settings.lang);
   }, [settings.lang]);
 
+  // Keep native window title & system tray tooltip synced with active track
+  useEffect(() => {
+    const label =
+      playback.isPlaying && currentTrack
+        ? currentTrack.artist
+          ? `${currentTrack.title} - ${currentTrack.artist} · Kapok`
+          : `${currentTrack.title} · Kapok`
+        : "Kapok";
+    document.title = label;
+    if (isTauri()) {
+      void backend.setNowPlayingTitle(label === "Kapok" ? null : label);
+    }
+  }, [playback.isPlaying, currentTrack?.id, currentTrack?.title, currentTrack?.artist]);
+
   // Persist application state (debounced; strips transient asset URLs)
   useEffect(() => {
     schedulePersist(300);
@@ -314,6 +365,7 @@ export function useZeotropeStore() {
     favoriteFolderIds,
     playlists,
     activePlaylistId,
+    customLyrics,
     playback.volume,
     playback.mode,
     playback.currentTrackId,
@@ -365,6 +417,14 @@ export function useZeotropeStore() {
   const setBgBlur = useCallback(
     (bgBlur: number) =>
       setSettings((s) => ({ ...s, bgBlur: Math.max(0, Math.min(20, Math.round(bgBlur))) })),
+    [],
+  );
+  const setWindowOpacity = useCallback(
+    (windowOpacity: number) =>
+      setSettings((s) => ({
+        ...s,
+        windowOpacity: Math.max(60, Math.min(100, Math.round(windowOpacity))),
+      })),
     [],
   );
   const toggleWaveform = useCallback(
@@ -486,6 +546,7 @@ export function useZeotropeStore() {
       );
       setTracks((prev) => pruneTrackRecord(prev, keepTracks));
       setFavoriteTrackIds((prev) => prev.filter((id) => keepTracks.has(id)));
+      setCustomLyrics((prev) => pruneStringRecord(prev, keepTracks));
     },
     [],
   );
@@ -722,6 +783,7 @@ export function useZeotropeStore() {
       setFavoriteFolderIds((prev) => prev.filter((id) => validFolderIds.has(id)));
       setTracks((prev) => pruneTrackRecord({ ...prev, ...refreshedTracks }, keepTracks));
       setFavoriteTrackIds((prev) => prev.filter((id) => keepTracks.has(id)));
+      setCustomLyrics((prev) => pruneStringRecord(prev, keepTracks));
     } finally {
       refreshingRef.current = false;
       if (refreshQueuedRef.current) {
@@ -755,6 +817,44 @@ export function useZeotropeStore() {
     if (!trimmed) return;
     setPlaylists((prev) => prev.map((pl) => (pl.id === id ? { ...pl, name: trimmed } : pl)));
   }, []);
+
+  const reorderPlaylists = useCallback((fromIdx: number, insertIdx: number) => {
+    setPlaylists((prev) => {
+      const len = prev.length;
+      if (fromIdx < 0 || fromIdx >= len) return prev;
+      const clamped = Math.max(0, Math.min(len, insertIdx));
+      const target = clamped > fromIdx ? clamped - 1 : clamped;
+      if (target === fromIdx) return prev;
+      const next = prev.slice();
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(target, 0, moved);
+      return next;
+    });
+  }, []);
+
+  const clearPlaylist = useCallback(
+    (playlistId?: string) => {
+      const {
+        playlists: curPlaylists,
+        activePlaylistId: curActiveId,
+        folders: curFolders,
+        singleTrackIds: curSingles,
+        playback: curPb,
+      } = stateRef.current;
+      const targetId = playlistId ?? curActiveId;
+      const targetPl = curPlaylists.find((p) => p.id === targetId);
+      if (!targetPl || targetPl.trackIds.length === 0) return;
+
+      shuffleSessionRef.current = null;
+      const next = curPlaylists.map((pl) => (pl.id === targetId ? { ...pl, trackIds: [] } : pl));
+      setPlaylists(next);
+      if (curPb.currentPlaylistId === targetId) {
+        setPlayback((pb) => ({ ...pb, currentPlaylistIndex: null }));
+      }
+      pruneOrphans(curFolders, curSingles, next);
+    },
+    [pruneOrphans],
+  );
 
   const deletePlaylist = useCallback(
     (id: string) => {
@@ -822,6 +922,7 @@ export function useZeotropeStore() {
       }
       if (nextIds.length === targetPl.trackIds.length) return;
 
+      shuffleSessionRef.current = null;
       setPlaylists((prev) =>
         prev.map((pl) => (pl.id === targetId ? { ...pl, trackIds: nextIds } : pl)),
       );
@@ -836,6 +937,7 @@ export function useZeotropeStore() {
 
   const removeFromActivePlaylist = useCallback(
     (index: number) => {
+      shuffleSessionRef.current = null;
       setPlaylists((prev) =>
         prev.map((pl) => {
           if (pl.id !== activePlaylistId) return pl;
@@ -863,6 +965,7 @@ export function useZeotropeStore() {
       const clamped = Math.max(0, Math.min(len, insertIdx));
       const target = clamped > fromIdx ? clamped - 1 : clamped;
       if (target === fromIdx) return;
+      shuffleSessionRef.current = null;
       setPlaylists((prev) =>
         prev.map((pl) => {
           if (pl.id !== activePlaylistId) return pl;
@@ -887,11 +990,16 @@ export function useZeotropeStore() {
   );
 
   // Playback actions (all side effects kept outside React state updaters)
-  const playTrack = useCallback(
-    (trackId: string, playlistCtx?: { playlistId: string; index: number } | null) => {
+  const playTrackInternal = useCallback(
+    (
+      trackId: string,
+      playlistCtx?: { playlistId: string; index: number } | null,
+      preserveShuffle = false,
+    ) => {
       const { tracks: curTracks, playback: curPb } = stateRef.current;
       const tr = curTracks[trackId];
       if (!tr) return;
+      if (!preserveShuffle) shuffleSessionRef.current = null;
       pendingResumeTrackIdRef.current = null;
       if (curPb.currentTrackId !== trackId) {
         requestedWaveformIdRef.current = null;
@@ -912,24 +1020,32 @@ export function useZeotropeStore() {
     [],
   );
 
+  const playTrack = useCallback(
+    (trackId: string, playlistCtx?: { playlistId: string; index: number } | null) => {
+      playTrackInternal(trackId, playlistCtx, false);
+    },
+    [playTrackInternal],
+  );
+
   const replaceAndPlay = useCallback(
     (trackIds: string[], startIndex = 0) => {
       if (trackIds.length === 0) return;
+      shuffleSessionRef.current = null;
       const targetPlId = stateRef.current.activePlaylistId;
       setPlaylists((prev) =>
         prev.map((pl) => (pl.id === targetPlId ? { ...pl, trackIds: [...trackIds] } : pl)),
       );
       const clampedIdx = Math.max(0, Math.min(trackIds.length - 1, startIndex));
-      playTrack(trackIds[clampedIdx], { playlistId: targetPlId, index: clampedIdx });
+      playTrackInternal(trackIds[clampedIdx], { playlistId: targetPlId, index: clampedIdx }, false);
     },
-    [playTrack],
+    [playTrackInternal],
   );
 
   const togglePlayPause = useCallback(() => {
     const { playback: curPb, activePlaylist: curPl, tracks: curTracks } = stateRef.current;
     if (!curPb.currentTrackId) {
       if (curPl.trackIds.length > 0) {
-        playTrack(curPl.trackIds[0], { playlistId: curPl.id, index: 0 });
+        playTrackInternal(curPl.trackIds[0], { playlistId: curPl.id, index: 0 }, false);
       }
       return;
     }
@@ -945,18 +1061,57 @@ export function useZeotropeStore() {
     const next = !curPb.isPlaying;
     setPlayback((p) => ({ ...p, isPlaying: next }));
     void backend.playPause(next);
-  }, [playTrack]);
+  }, [playTrackInternal]);
+
+  const advanceInPlaylist = useCallback(
+    (dir: 1 | -1) => {
+      const { activePlaylist: activePl, playlists: curPlaylists, playback: curPb, tracks: trMap } =
+        stateRef.current;
+      const pl = resolvePlayingPlaylist(curPlaylists, activePl, curPb.currentPlaylistId);
+      const ids = pl.trackIds;
+      if (ids.length === 0) return false;
+
+      let nextIdx: number | null;
+      let preserveShuffle = false;
+      if (curPb.mode === "shuffle" && ids.length > 1) {
+        const curIdx =
+          curPb.currentPlaylistId === pl.id &&
+          curPb.currentPlaylistIndex !== null &&
+          curPb.currentPlaylistIndex < ids.length
+            ? curPb.currentPlaylistIndex
+            : curPb.currentTrackId
+              ? ids.indexOf(curPb.currentTrackId)
+              : null;
+        const stepped = stepShuffleSession(
+          shuffleSessionRef.current,
+          pl.id,
+          ids.length,
+          curIdx === -1 ? null : curIdx,
+          dir,
+        );
+        shuffleSessionRef.current = stepped.session;
+        nextIdx = stepped.nextIndex;
+        preserveShuffle = true;
+      } else {
+        shuffleSessionRef.current = null;
+        nextIdx = pickNextPlaylistIndex(pl, curPb, dir);
+      }
+
+      if (nextIdx === null) return false;
+      const nextId = ids[nextIdx];
+      if (!trMap[nextId]) return false;
+      setSlideDirHint({ dir, at: Date.now() });
+      playTrackInternal(nextId, { playlistId: pl.id, index: nextIdx }, preserveShuffle);
+      return true;
+    },
+    [playTrackInternal],
+  );
 
   const stepTrack = useCallback(
     (dir: 1 | -1) => {
-      const { activePlaylist: activePl, playlists: curPlaylists, playback: curPb } = stateRef.current;
-      const pl = resolvePlayingPlaylist(curPlaylists, activePl, curPb.currentPlaylistId);
-      const nextIdx = pickNextPlaylistIndex(pl, curPb, dir);
-      if (nextIdx === null) return;
-      setSlideDirHint({ dir, at: Date.now() });
-      playTrack(pl.trackIds[nextIdx], { playlistId: pl.id, index: nextIdx });
+      advanceInPlaylist(dir);
     },
-    [playTrack],
+    [advanceInPlaylist],
   );
 
   const seekTo = useCallback(
@@ -990,6 +1145,7 @@ export function useZeotropeStore() {
   }, []);
 
   const cyclePlaybackMode = useCallback(() => {
+    shuffleSessionRef.current = null;
     setPlayback((p) => {
       const next: PlaybackMode =
         p.mode === "sequential" ? "repeat_one" : p.mode === "repeat_one" ? "shuffle" : "sequential";
@@ -997,7 +1153,158 @@ export function useZeotropeStore() {
     });
   }, []);
 
-  // Load lyrics lazily (single source of truth; ref-guarded so state updates never cancel in-flight fetches)
+  const importLyricsForTrack = useCallback(
+    async (trackId: string) => {
+      if (!isTauri()) return;
+      const filePath = await pickLyricsDialog();
+      if (!filePath) return;
+      const lines = await backend.getLyricsFromFile(filePath);
+      if (!lines || lines.length === 0) {
+        showToast(t(stateRef.current.settings.lang, "toastLyricsError"), "error");
+        return;
+      }
+      setCustomLyrics((prev) => ({ ...prev, [trackId]: filePath }));
+      if (stateRef.current.playback.currentTrackId === trackId) {
+        requestedLyricsIdRef.current = `${trackId}|${filePath}`;
+        setLyricsState({ trackId, lines });
+      }
+    },
+    [showToast],
+  );
+
+  const clearCustomLyricsForTrack = useCallback((trackId: string) => {
+    setCustomLyrics((prev) => {
+      if (!(trackId in prev)) return prev;
+      const next = { ...prev };
+      delete next[trackId];
+      return next;
+    });
+    if (requestedLyricsIdRef.current?.startsWith(`${trackId}|`)) {
+      requestedLyricsIdRef.current = null;
+    }
+  }, []);
+
+  const updateTrackTags = useCallback(
+    async (
+      trackId: string,
+      update: TrackTagUpdate,
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const existing = stateRef.current.tracks[trackId];
+      if (!existing) return { ok: false, error: "Track not found" };
+      const res = await backend.saveTrackTags(existing.path, update);
+      if (!res.track) {
+        return { ok: false, error: res.error ?? t(stateRef.current.settings.lang, "toastTagsError") };
+      }
+      const coverUrl = await toAssetUrl(res.track.coverPath);
+      const updated: Track = { ...res.track, id: trackId, coverUrl };
+      stateRef.current.tracks = { ...stateRef.current.tracks, [trackId]: updated };
+      setTracks((prev) => ({ ...prev, [trackId]: updated }));
+      if (
+        requestedLyricsIdRef.current?.startsWith(`${trackId}|`) ||
+        stateRef.current.playback.currentTrackId === trackId
+      ) {
+        requestedLyricsIdRef.current = null;
+        setLyricsVersion((v) => v + 1);
+      }
+      schedulePersist(150);
+      return { ok: true };
+    },
+    [schedulePersist],
+  );
+
+  const moveTrackToFolder = useCallback(
+    async (trackId: string, targetFolderPath: string, asSingle = false): Promise<boolean> => {
+      const existing = stateRef.current.tracks[trackId];
+      if (!existing) return false;
+      const curPbBefore = stateRef.current.playback;
+      const wasCurrent = curPbBefore.currentTrackId === trackId;
+      const wasPlaying = curPbBefore.isPlaying;
+      const resumePos = curPbBefore.positionSec;
+      const wasPendingResume = pendingResumeTrackIdRef.current === trackId;
+
+      const res = await backend.moveTrackToFolder(existing.path, targetFolderPath);
+      if (!res.newPath) {
+        showToast(res.error ?? t(stateRef.current.settings.lang, "toastMoveError"), "error");
+        return false;
+      }
+      const scanned = await backend.scanPaths([res.newPath]);
+      const movedDto = scanned?.tracks[0];
+      if (movedDto) {
+        const coverUrl = await toAssetUrl(movedDto.coverPath);
+        const newId = movedDto.id;
+        const movedTrack: Track = { ...movedDto, coverUrl };
+
+        const nextTracks = { ...stateRef.current.tracks, [newId]: movedTrack };
+        if (newId !== trackId) delete nextTracks[trackId];
+        stateRef.current.tracks = nextTracks;
+        setTracks(nextTracks);
+
+        const nextSingles = asSingle
+          ? Array.from(new Set([...stateRef.current.singleTrackIds.filter((id) => id !== trackId), newId]))
+          : stateRef.current.singleTrackIds.filter((id) => id !== trackId && id !== newId);
+        stateRef.current.singleTrackIds = nextSingles;
+        setSingleTrackIds(nextSingles);
+
+        if (newId !== trackId) {
+          const nextPlaylists = stateRef.current.playlists.map((pl) => ({
+            ...pl,
+            trackIds: pl.trackIds.map((id) => (id === trackId ? newId : id)),
+          }));
+          stateRef.current.playlists = nextPlaylists;
+          setPlaylists(nextPlaylists);
+
+          const nextFavs = Array.from(
+            new Set(stateRef.current.favoriteTrackIds.map((id) => (id === trackId ? newId : id))),
+          );
+          stateRef.current.favoriteTrackIds = nextFavs;
+          setFavoriteTrackIds(nextFavs);
+
+          if (trackId in stateRef.current.customLyrics) {
+            const nextLyrics = { ...stateRef.current.customLyrics, [newId]: stateRef.current.customLyrics[trackId] };
+            delete nextLyrics[trackId];
+            stateRef.current.customLyrics = nextLyrics;
+            setCustomLyrics(nextLyrics);
+          }
+
+          if (wasCurrent) {
+            const nextPb = { ...stateRef.current.playback, currentTrackId: newId };
+            stateRef.current.playback = nextPb;
+            setPlayback(nextPb);
+            if (wasPendingResume) {
+              pendingResumeTrackIdRef.current = newId;
+            } else {
+              void backend.loadTrack(movedTrack.path, resumePos, !wasPlaying);
+            }
+          }
+        }
+      } else if (!asSingle) {
+        const nextSingles = stateRef.current.singleTrackIds.filter((id) => id !== trackId);
+        stateRef.current.singleTrackIds = nextSingles;
+        setSingleTrackIds(nextSingles);
+      }
+      await refreshLibrary();
+      schedulePersist(150);
+      return true;
+    },
+    [refreshLibrary, schedulePersist, showToast],
+  );
+
+  const moveTrackOutOfFolder = useCallback(
+    async (trackId: string, sourceFolderPath: string): Promise<boolean> => {
+      const cleaned = sourceFolderPath.replace(/[\\/]+$/, "");
+      const sepIdx = Math.max(cleaned.lastIndexOf("\\"), cleaned.lastIndexOf("/"));
+      if (sepIdx <= 0) {
+        showToast(t(stateRef.current.settings.lang, "toastMoveError"), "error");
+        return false;
+      }
+      const parentDir = cleaned.slice(0, sepIdx);
+      return moveTrackToFolder(trackId, parentDir, true);
+    },
+    [moveTrackToFolder, showToast],
+  );
+
+  // Load lyrics lazily (prioritizes user-imported lyrics file, then sidecar/embedded lyrics)
+  const activeCustomLyricPath = currentTrack ? customLyrics[currentTrack.id] ?? null : null;
   useEffect(() => {
     if (!currentTrack) {
       requestedLyricsIdRef.current = null;
@@ -1006,25 +1313,33 @@ export function useZeotropeStore() {
     }
     if (!zoetropeOpen) return;
     const tid = currentTrack.id;
-    if (requestedLyricsIdRef.current === tid) return;
-    requestedLyricsIdRef.current = tid;
+    const reqKey = `${tid}|${activeCustomLyricPath ?? ""}|${lyricsVersion}`;
+    if (requestedLyricsIdRef.current === reqKey) return;
+    requestedLyricsIdRef.current = reqKey;
 
     let cancelled = false;
     let settled = false;
     setLyricsState({ trackId: tid, lines: [] });
-    void backend.getLyrics(currentTrack.path).then((lines) => {
+    void (async () => {
+      let lines: LyricLine[] | null = null;
+      if (activeCustomLyricPath) {
+        lines = await backend.getLyricsFromFile(activeCustomLyricPath);
+      }
+      if (!lines || lines.length === 0) {
+        lines = await backend.getLyrics(currentTrack.path);
+      }
       settled = true;
       if (!cancelled) {
         setLyricsState({ trackId: tid, lines: lines ?? [] });
       }
-    });
+    })();
     return () => {
       cancelled = true;
-      if (!settled && requestedLyricsIdRef.current === tid) {
+      if (!settled && requestedLyricsIdRef.current === reqKey) {
         requestedLyricsIdRef.current = null;
       }
     };
-  }, [zoetropeOpen, currentTrack?.id, currentTrack?.path]);
+  }, [zoetropeOpen, currentTrack?.id, currentTrack?.path, activeCustomLyricPath, lyricsVersion]);
 
   const drainPendingOpenPaths = useCallback(async () => {
     if (!isTauri() || !hydratedRef.current) return;
@@ -1037,16 +1352,20 @@ export function useZeotropeStore() {
   const handlersRef = useRef({
     togglePlayPause,
     stepTrack,
+    advanceInPlaylist,
     drainPendingOpenPaths,
     flushPersist,
     refreshLibrary,
+    showToast,
   });
   handlersRef.current = {
     togglePlayPause,
     stepTrack,
+    advanceInPlaylist,
     drainPendingOpenPaths,
     flushPersist,
     refreshLibrary,
+    showToast,
   };
 
   // Keep native recursive folder watcher synchronized with imported library root folders
@@ -1138,6 +1457,7 @@ export function useZeotropeStore() {
           playlists: activeData.playlists,
           activePlaylist: nextActivePl,
           activePlaylistId: activeData.activePlaylistId,
+          customLyrics: activeData.customLyrics ?? {},
           playback: nextPlayback,
         };
 
@@ -1149,6 +1469,7 @@ export function useZeotropeStore() {
         setFavoriteFolderIds(activeData.favoriteFolderIds);
         setPlaylists(activeData.playlists);
         setActivePlaylistId(activeData.activePlaylistId);
+        setCustomLyrics(activeData.customLyrics ?? {});
         setPlayback(nextPlayback);
         hydratedRef.current = true;
       } else {
@@ -1207,6 +1528,7 @@ export function useZeotropeStore() {
       await register<{ message: string }>("player://error", (ev) => {
         console.error("[player error]", ev.message);
         setPlayback((p) => ({ ...p, isPlaying: false }));
+        handlersRef.current.showToast(t(stateRef.current.settings.lang, "toastPlayError"), "error");
       });
       await register<{ reason: string }>("player://ended", () => {
         const { activePlaylist: activePl, playlists: curPlaylists, tracks: trMap, playback: pb } =
@@ -1223,13 +1545,7 @@ export function useZeotropeStore() {
           void backend.loadTrack(tr.path, 0, false);
           return;
         }
-        const nextIdx = pickNextPlaylistIndex(pl, pb, 1);
-        if (nextIdx === null) return;
-        const nextId = pl.trackIds[nextIdx];
-        if (trMap[nextId]) {
-          setSlideDirHint({ dir: 1, at: Date.now() });
-          playTrack(nextId, { playlistId: pl.id, index: nextIdx });
-        }
+        handlersRef.current.advanceInPlaylist(1);
       });
       await register<unknown>("app://open-paths", () => {
         void handlersRef.current.drainPendingOpenPaths();
@@ -1302,11 +1618,19 @@ export function useZeotropeStore() {
     favoritesExpanded,
     searchQuery,
     zoetropeOpen,
+    toast,
+    customLyrics,
     lyrics: lyricsState.trackId === currentTrack?.id ? lyricsState.lines : [],
     lyricsTrackId: lyricsState.trackId,
     slideDirHint,
     playback,
     currentTrack,
+    showToast,
+    importLyricsForTrack,
+    clearCustomLyricsForTrack,
+    updateTrackTags,
+    moveTrackToFolder,
+    moveTrackOutOfFolder,
     setActivePlaylistId,
     setFavoritesExpanded,
     setSearchQuery,
@@ -1317,6 +1641,7 @@ export function useZeotropeStore() {
     clearBackgroundImage,
     setBgOpacity,
     setBgBlur,
+    setWindowOpacity,
     toggleWaveform,
     toggleCloseToTray,
     setPlaylistViewMode,
@@ -1341,6 +1666,8 @@ export function useZeotropeStore() {
     importFiles,
     createPlaylist,
     renamePlaylist,
+    reorderPlaylists,
+    clearPlaylist,
     deletePlaylist,
     appendToPlaylist,
     appendToActivePlaylist,

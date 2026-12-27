@@ -3,17 +3,22 @@
  * dynamic audio tag pills) and minimalist gallery appreciation mode (large cover art with
  * left-aligned title & artist/composer only), plus pointer-driven drag-to-reorder.
  */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { buildTrackTags, formatTime } from "../lib/format";
 import { backend } from "../lib/tauri";
 import { t } from "../theme/i18n";
 import {
+  IconArrowDown,
+  IconArrowUp,
   IconClose,
   IconDiscPlaceholder,
+  IconEdit,
   IconFolderOutline,
   IconHeart,
   IconMusicNote,
   IconPlus,
+  IconSpectrum,
+  IconTrash,
 } from "../theme/icons";
 import type { ContextMenuEntry, Track } from "../types/player";
 import type { ZeotropeStore } from "../state/useStore";
@@ -21,6 +26,8 @@ import type { ZeotropeStore } from "../state/useStore";
 interface PlaylistViewProps {
   store: ZeotropeStore;
   onContextMenu: (x: number, y: number, entries: ContextMenuEntry[]) => void;
+  onEditTrackTags: (track: Track) => void;
+  onOpenSpectrogram: (track: Track) => void;
 }
 
 interface DragState {
@@ -36,7 +43,7 @@ interface DragState {
   track: Track;
 }
 
-export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
+export function PlaylistView({ store, onContextMenu, onEditTrackTags, onOpenSpectrogram }: PlaylistViewProps) {
   const { activePlaylist, playlists, tracks, settings, playback, favoriteTrackIds } = store;
   const lang = settings.lang;
   const isGallery = settings.playlistViewMode === "gallery";
@@ -53,10 +60,65 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
   const suppressNextClickRef = useRef(false);
   const autoScrollRef = useRef<number | null>(null);
   const autoDirRef = useRef(0);
+  const locateRafRef = useRef<number>(0);
 
   const [drag, setDrag] = useState<DragState | null>(null);
+  const [locateDir, setLocateDir] = useState<"up" | "down" | null>(null);
 
   rowRefs.current.length = activePlaylist.trackIds.length;
+
+  const playingIdx =
+    playback.currentPlaylistId === activePlaylist.id &&
+    playback.currentPlaylistIndex !== null &&
+    playback.currentPlaylistIndex < activePlaylist.trackIds.length
+      ? playback.currentPlaylistIndex
+      : null;
+
+  const updateLocateDir = useCallback(() => {
+    const container = containerRef.current;
+    if (!container || playingIdx === null) {
+      setLocateDir(null);
+      return;
+    }
+    const row = rowRefs.current[playingIdx];
+    if (!row) {
+      setLocateDir(null);
+      return;
+    }
+    const box = container.getBoundingClientRect();
+    const rect = row.getBoundingClientRect();
+    if (rect.bottom < box.top + 8) setLocateDir("up");
+    else if (rect.top > box.bottom - 8) setLocateDir("down");
+    else setLocateDir(null);
+  }, [playingIdx]);
+
+  useEffect(() => {
+    updateLocateDir();
+    const container = containerRef.current;
+    if (!container || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => updateLocateDir());
+    ro.observe(container);
+    return () => {
+      ro.disconnect();
+      if (locateRafRef.current) {
+        cancelAnimationFrame(locateRafRef.current);
+        locateRafRef.current = 0;
+      }
+    };
+  }, [
+    updateLocateDir,
+    activePlaylist.id,
+    activePlaylist.trackIds.length,
+    settings.playlistViewMode,
+    settings.rowHeight,
+    settings.rowWidth,
+  ]);
+
+  const scrollToPlaying = () => {
+    if (playingIdx === null) return;
+    const row = rowRefs.current[playingIdx];
+    row?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
 
   const coverSize = settings.rowHeight === "short" ? 38 : settings.rowHeight === "tall" ? 62 : 50;
   const coverRadius = settings.rowHeight === "short" ? 5 : settings.rowHeight === "tall" ? 8 : 7;
@@ -262,6 +324,15 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
         separatorBefore: true,
         onClick: () => store.dedupePlaylist(activePlaylist.id),
       },
+      {
+        id: "clear",
+        label: t(lang, "plClear"),
+        danger: true,
+        disabled: activePlaylist.trackIds.length === 0,
+        separatorBefore: true,
+        icon: <IconTrash size={14} />,
+        onClick: () => store.clearPlaylist(activePlaylist.id),
+      },
     ]);
   };
 
@@ -283,21 +354,41 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
       });
     }
     items.push({
+      id: "edit-tags",
+      label: t(lang, "menuEditTags"),
+      icon: <IconEdit size={14} />,
+      separatorBefore: items.length > 0,
+      onClick: () => onEditTrackTags(tr),
+    });
+    items.push({
+      id: "spectrogram",
+      label: t(lang, "menuSpectrogram"),
+      icon: <IconSpectrum size={14} />,
+      onClick: () => onOpenSpectrogram(tr),
+    });
+    items.push({
       id: "reveal",
       label: t(lang, "menuRevealInFolder"),
       icon: <IconFolderOutline size={14} />,
-      separatorBefore: items.length > 0,
       onClick: () => void backend.revealInFileManager(tr.path),
     });
     onContextMenu(e.clientX, e.clientY, items);
   };
 
   return (
-    <div
-      ref={containerRef}
-      className="playlist-container scroll-area"
-      onContextMenu={openBlankMenu}
-    >
+    <div className="playlist-stage">
+      <div
+        ref={containerRef}
+        className="playlist-container scroll-area"
+        onContextMenu={openBlankMenu}
+        onScroll={() => {
+          if (locateRafRef.current) return;
+          locateRafRef.current = requestAnimationFrame(() => {
+            locateRafRef.current = 0;
+            updateLocateDir();
+          });
+        }}
+      >
       {activePlaylist.trackIds.length === 0 ? (
         <div className="empty-state" style={{ height: "100%" }}>
           <span>{t(lang, "emptyPlaylist")}</span>
@@ -520,6 +611,20 @@ export function PlaylistView({ store, onContextMenu }: PlaylistViewProps) {
             </div>
           </div>
         </>
+      )}
+      </div>
+
+      {/* Auto-hidden locate button: only appears in long playlists when playing track scrolls off-screen */}
+      {locateDir && !drag && (
+        <button
+          type="button"
+          className="locate-playing-btn"
+          title={t(lang, "tipLocatePlaying")}
+          aria-label={t(lang, "tipLocatePlaying")}
+          onClick={scrollToPlaying}
+        >
+          {locateDir === "up" ? <IconArrowUp size={15} /> : <IconArrowDown size={15} />}
+        </button>
       )}
     </div>
   );

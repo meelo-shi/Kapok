@@ -5,7 +5,7 @@
  * All helpers degrade gracefully to no-ops / `null` when running in a plain browser preview
  * outside Tauri.
  */
-import type { LyricLine, Track } from "../types/player";
+import type { LyricLine, SpectrogramData, Track, TrackTagUpdate, TrackTagsDetail } from "../types/player";
 
 export interface FolderTreeDto {
   name: string;
@@ -117,6 +117,22 @@ export async function pickImageDialog(): Promise<string | null> {
   return Array.isArray(selected) ? selected[0] ?? null : selected;
 }
 
+export async function pickLyricsDialog(): Promise<string | null> {
+  if (!isTauri()) return null;
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const selected = await open({
+    multiple: false,
+    filters: [
+      {
+        name: "Lyrics",
+        extensions: ["lrc", "txt"],
+      },
+    ],
+  });
+  if (!selected) return null;
+  return Array.isArray(selected) ? selected[0] ?? null : selected;
+}
+
 async function invokeSafe<T>(cmd: string, args?: Record<string, unknown>): Promise<T | null> {
   if (!isTauri()) return null;
   try {
@@ -141,6 +157,48 @@ export const backend = {
     invokeSafe<{ tracks: Track[]; folderName?: string | null; folderTrees?: FolderTreeDto[] }>("scan_paths", {
       paths,
     }),
+  readTrackTags: (path: string) => invokeSafe<TrackTagsDetail>("read_track_tags", { path }),
+  saveTrackTags: async (
+    path: string,
+    update: TrackTagUpdate,
+  ): Promise<{ track: Track | null; error: string | null }> => {
+    if (!isTauri()) return { track: null, error: "Not running in desktop app" };
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      const track = await invoke<Track>("save_track_tags", { path, update });
+      return { track, error: null };
+    } catch (err) {
+      const message = typeof err === "string" ? err : err instanceof Error ? err.message : String(err);
+      return { track: null, error: message };
+    }
+  },
+  moveTrackToFolder: async (
+    sourcePath: string,
+    targetDir: string,
+  ): Promise<{ newPath: string | null; error: string | null }> => {
+    if (!isTauri()) return { newPath: null, error: "Not running in desktop app" };
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      const newPath = await invoke<string>("move_track_to_folder", { sourcePath, targetDir });
+      return { newPath, error: null };
+    } catch (err) {
+      const message = typeof err === "string" ? err : err instanceof Error ? err.message : String(err);
+      return { newPath: null, error: message };
+    }
+  },
+  getSpectrogram: async (
+    path: string,
+  ): Promise<{ data: SpectrogramData | null; error: string | null }> => {
+    if (!isTauri()) return { data: null, error: "Not running in desktop app" };
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      const data = await invoke<SpectrogramData>("get_spectrogram", { path });
+      return { data, error: null };
+    } catch (err) {
+      const message = typeof err === "string" ? err : err instanceof Error ? err.message : String(err);
+      return { data: null, error: message };
+    }
+  },
   loadTrack: (path: string, startSec?: number, paused?: boolean) =>
     invokeSafe<void>("player_load", { path, startSec, paused }),
   playPause: (playing: boolean) => invokeSafe<void>("player_set_paused", { paused: !playing }),
@@ -149,6 +207,9 @@ export const backend = {
     invokeSafe<void>("player_set_volume", { volumeDb, muted }),
   getWaveform: (path: string) => invokeSafe<number[] | null>("get_waveform_peaks", { path }),
   getLyrics: (path: string) => invokeSafe<LyricLine[]>("get_track_lyrics", { path }),
+  getLyricsFromFile: (path: string) => invokeSafe<LyricLine[]>("get_lyrics_from_file", { path }),
+  setNowPlayingTitle: (title: string | null) =>
+    invokeSafe<void>("set_now_playing_title", { title }),
   loadAppState: () => invokeSafe<string | null>("load_app_state"),
   saveAppState: (json: string) => invokeSafe<void>("save_app_state", { json }),
   loadResumeState: () => invokeSafe<string | null>("load_resume_state"),

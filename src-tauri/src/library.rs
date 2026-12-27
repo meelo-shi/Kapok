@@ -6,13 +6,14 @@
 //! `.lrc` / `.txt` lyrics with `[offset]` support.
 
 use encoding_rs::{GB18030, UTF_16BE, UTF_16LE};
-use lofty::config::ParseOptions;
+use lofty::config::{ParseOptions, WriteOptions};
 use lofty::file::{AudioFile, FileType, TaggedFileExt};
 use lofty::mp4::{Mp4Codec, Mp4File};
-use lofty::picture::{MimeType, PictureType};
-use lofty::prelude::{Accessor, ItemKey};
+use lofty::picture::{MimeType, Picture, PictureType};
+use lofty::prelude::{Accessor, ItemKey, TagExt};
 use lofty::probe::Probe;
-use serde::Serialize;
+use lofty::tag::Tag;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -57,6 +58,38 @@ pub struct TrackDto {
     pub year: Option<u32>,
     pub genre: Option<String>,
     pub cover_path: Option<String>,
+}
+
+/// Editable metadata fields for a single track (loaded on demand when opening the editor).
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackTagsDetail {
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub composer: String,
+    pub year: Option<u32>,
+    pub comment: String,
+    pub has_lyrics: bool,
+    pub has_embedded_cover: bool,
+}
+
+/// Editable metadata fields submitted from the frontend tag editor dialog.
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackTagUpdate {
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub composer: String,
+    pub year: Option<u32>,
+    pub comment: String,
+    /// `None` = keep existing embedded lyrics; `Some("")` = remove embedded lyrics;
+    /// `Some(path)` = read `.lrc`/`.txt` file and embed into `ItemKey::Lyrics`.
+    pub lyrics_file_path: Option<String>,
+    /// `None` = keep existing embedded cover; `Some("")` = remove front cover;
+    /// `Some(path)` = embed new front cover image from disk.
+    pub cover_image_path: Option<String>,
 }
 
 /// Recursive folder node preserving on-disk directory hierarchy for the sidebar tree.
@@ -442,6 +475,201 @@ pub fn scan_paths(paths: &[String], cache_dir: &Path) -> ScanResult {
     }
 }
 
+/// Reads all editable metadata fields for a single audio file on demand.
+pub fn read_track_tags(path_str: &str) -> Result<TrackTagsDetail, String> {
+    let path = Path::new(path_str);
+    if !path.is_file() {
+        return Err("Audio file not found".into());
+    }
+    let tagged = Probe::open(path)
+        .map_err(|e| format!("Failed to open audio file: {e}"))?
+        .options(ParseOptions::new().read_properties(false))
+        .read()
+        .map_err(|e| format!("Failed to read audio tags: {e}"))?;
+
+    let mut detail = TrackTagsDetail::default();
+    if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
+        detail.title = tag.title().map(|s| s.trim().to_string()).unwrap_or_default();
+        detail.artist = tag.artist().map(|s| s.trim().to_string()).unwrap_or_default();
+        detail.album = tag.album().map(|s| s.trim().to_string()).unwrap_or_default();
+        detail.composer = tag
+            .get_string(&ItemKey::Composer)
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default();
+        detail.year = tag.year();
+        detail.comment = tag.comment().map(|s| s.trim().to_string()).unwrap_or_default();
+        detail.has_lyrics = tag
+            .get_string(&ItemKey::Lyrics)
+            .map(|s| !s.trim().is_empty())
+            .unwrap_or(false);
+        detail.has_embedded_cover = tag
+            .pictures()
+            .iter()
+            .any(|p| p.pic_type() == PictureType::CoverFront && !p.data().is_empty());
+    }
+    Ok(detail)
+}
+
+/// Writes updated metadata tags (and optional embedded front cover) directly into the audio file
+/// via `lofty`, then re-reads and returns the refreshed [`TrackDto`].
+pub fn save_track_tags(
+    path_str: &str,
+    update: TrackTagUpdate,
+    cache_dir: &Path,
+) -> Result<TrackDto, String> {
+    let path = Path::new(path_str);
+    if !path.is_file() {
+        return Err("Audio file not found".into());
+    }
+
+    let mut tagged = Probe::open(path)
+        .map_err(|e| format!("Failed to open audio file: {e}"))?
+        .options(ParseOptions::new().read_properties(false))
+        .read()
+        .map_err(|e| format!("Failed to read audio tags: {e}"))?;
+
+    let tag_type = tagged.primary_tag_type();
+    if tagged.primary_tag_mut().is_none() && tagged.first_tag_mut().is_none() {
+        tagged.insert_tag(Tag::new(tag_type));
+    }
+
+    let tag = if let Some(t) = tagged.primary_tag_mut() {
+        t
+    } else if let Some(t) = tagged.first_tag_mut() {
+        t
+    } else {
+        return Err("Audio format does not support tag editing".into());
+    };
+
+    let title = update.title.trim();
+    if title.is_empty() {
+        tag.remove_title();
+    } else {
+        tag.set_title(title.to_string());
+    }
+
+    let artist = update.artist.trim();
+    if artist.is_empty() {
+        tag.remove_artist();
+    } else {
+        tag.set_artist(artist.to_string());
+    }
+
+    let album = update.album.trim();
+    if album.is_empty() {
+        tag.remove_album();
+    } else {
+        tag.set_album(album.to_string());
+    }
+
+    let composer = update.composer.trim();
+    if composer.is_empty() {
+        tag.remove_key(&ItemKey::Composer);
+    } else {
+        tag.insert_text(ItemKey::Composer, composer.to_string());
+    }
+
+    if let Some(y) = update.year.filter(|&y| y > 0 && y <= 9999) {
+        tag.set_year(y);
+    } else {
+        tag.remove_year();
+    }
+
+    let comment = update.comment.trim();
+    if comment.is_empty() {
+        tag.remove_comment();
+    } else {
+        tag.set_comment(comment.to_string());
+    }
+
+    if let Some(lyrics_path_str) = update.lyrics_file_path {
+        let trimmed = lyrics_path_str.trim();
+        if trimmed.is_empty() {
+            tag.remove_key(&ItemKey::Lyrics);
+        } else {
+            let text = read_text_file_smart(Path::new(trimmed))
+                .ok_or_else(|| "Failed to read lyrics file".to_string())?;
+            if text.trim().is_empty() {
+                return Err("Selected lyrics file is empty".into());
+            }
+            tag.insert_text(ItemKey::Lyrics, text);
+        }
+    }
+
+    if let Some(cover_path_str) = update.cover_image_path {
+        let trimmed = cover_path_str.trim();
+        if trimmed.is_empty() {
+            tag.remove_picture_type(PictureType::CoverFront);
+        } else {
+            let mut img_file =
+                File::open(trimmed).map_err(|e| format!("Failed to open cover image: {e}"))?;
+            let mut pic = Picture::from_reader(&mut img_file)
+                .map_err(|e| format!("Invalid cover image: {e}"))?;
+            pic.set_pic_type(PictureType::CoverFront);
+            tag.remove_picture_type(PictureType::CoverFront);
+            tag.push_picture(pic);
+        }
+    }
+
+    tag.save_to_path(path, WriteOptions::default())
+        .map_err(|e| format!("Failed to write audio tags: {e}"))?;
+
+    Ok(read_track_meta(path, cache_dir))
+}
+
+/// Moves an audio file (plus matching `.lrc` / `.txt` sidecars when present) into `target_dir`
+/// on disk, falling back to copy + remove across volumes, and returns the new file path.
+pub fn move_track_to_folder(source_path: &str, target_dir: &str) -> Result<String, String> {
+    let src = Path::new(source_path);
+    let dst_dir = Path::new(target_dir);
+    if !src.is_file() {
+        return Err("Source audio file not found".into());
+    }
+    if !dst_dir.is_dir() {
+        return Err("Target folder does not exist".into());
+    }
+    let file_name = src
+        .file_name()
+        .ok_or_else(|| "Invalid source filename".to_string())?;
+    let dst = dst_dir.join(file_name);
+
+    if let (Ok(c_src), Ok(c_dst_dir)) = (fs::canonicalize(src), fs::canonicalize(dst_dir)) {
+        if c_src.parent() == Some(c_dst_dir.as_path()) {
+            return Err("Track is already in this folder".into());
+        }
+    }
+    if dst.exists() {
+        return Err("A file with the same name already exists in the target folder".into());
+    }
+
+    let move_one = |from: &Path, to: &Path| -> Result<(), String> {
+        if fs::rename(from, to).is_ok() {
+            return Ok(());
+        }
+        fs::copy(from, to).map_err(|e| format!("Failed to copy file: {e}"))?;
+        if let Err(err) = fs::remove_file(from) {
+            let _ = fs::remove_file(to);
+            return Err(format!("Failed to remove original file after copy: {err}"));
+        }
+        Ok(())
+    };
+
+    move_one(src, &dst)?;
+
+    // Best-effort move matching sidecar lyrics files alongside the audio file
+    for ext in ["lrc", "txt"] {
+        let sidecar_src = src.with_extension(ext);
+        if sidecar_src.is_file() {
+            let sidecar_dst = dst.with_extension(ext);
+            if !sidecar_dst.exists() {
+                let _ = move_one(&sidecar_src, &sidecar_dst);
+            }
+        }
+    }
+
+    Ok(dst.to_string_lossy().into_owned())
+}
+
 fn parse_lrc_timestamp(token: &str) -> Option<f64> {
     let parts: Vec<&str> = token.split(':').map(str::trim).collect();
     match parts.as_slice() {
@@ -602,6 +830,11 @@ fn load_lyrics_file(path: &Path) -> Option<Vec<LyricLine>> {
     (!parsed.is_empty()).then_some(parsed)
 }
 
+/// Loads and parses an explicit user-selected `.lrc` / `.txt` lyrics file.
+pub fn load_lyrics_from_file(path_str: &str) -> Vec<LyricLine> {
+    load_lyrics_file(Path::new(path_str)).unwrap_or_default()
+}
+
 /// Loads lyrics for a track using fallback priority:
 /// 1. Same-directory `.lrc` sidecar file
 /// 2. Embedded lyrics tag via `lofty`
@@ -679,5 +912,60 @@ mod tests {
         // GBK/GB18030: "你好" = C4 E3 BA C3
         let gbk = [0xC4, 0xE3, 0xBA, 0xC3];
         assert_eq!(decode_text_bytes(&gbk), "你好");
+    }
+
+    #[test]
+    fn save_track_tags_roundtrips_metadata_on_wav() {
+        let dir = std::env::temp_dir().join(format!("kapok_tag_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let wav = dir.join("sample.wav");
+
+        // Minimal valid 44-byte RIFF/WAVE header + 4 bytes of silent 16-bit mono PCM data
+        let mut bytes = Vec::with_capacity(48);
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&40u32.to_le_bytes());
+        bytes.extend_from_slice(b"WAVE");
+        bytes.extend_from_slice(b"fmt ");
+        bytes.extend_from_slice(&16u32.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        bytes.extend_from_slice(&1u16.to_le_bytes()); // mono
+        bytes.extend_from_slice(&44100u32.to_le_bytes());
+        bytes.extend_from_slice(&88200u32.to_le_bytes());
+        bytes.extend_from_slice(&2u16.to_le_bytes());
+        bytes.extend_from_slice(&16u16.to_le_bytes());
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&4u32.to_le_bytes());
+        bytes.extend_from_slice(&[0u8; 4]);
+        fs::write(&wav, &bytes).unwrap();
+
+        let dto = save_track_tags(
+            &wav.to_string_lossy(),
+            TrackTagUpdate {
+                title: "星尘序曲".into(),
+                artist: "Test Composer".into(),
+                album: "Gallery Vol. 1".into(),
+                composer: "J. S. Bach".into(),
+                year: Some(2026),
+                comment: "Mastered 24bit".into(),
+                lyrics_file_path: None,
+                cover_image_path: None,
+            },
+            &dir,
+        )
+        .expect("saving tags onto wav should succeed");
+
+        assert_eq!(dto.title, "星尘序曲");
+        assert_eq!(dto.artist, "Test Composer");
+        assert_eq!(dto.album, "Gallery Vol. 1");
+        assert_eq!(dto.year, Some(2026));
+
+        let detail = read_track_tags(&wav.to_string_lossy()).expect("reading full tags should succeed");
+        assert_eq!(detail.title, "星尘序曲");
+        assert_eq!(detail.artist, "Test Composer");
+        assert_eq!(detail.album, "Gallery Vol. 1");
+        assert_eq!(detail.comment, "Mastered 24bit");
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

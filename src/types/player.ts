@@ -20,14 +20,12 @@ export const TAG_KEYS = [
   "sampleRate",
   "bitrate",
   "channels",
-  "encoding",
   "fileSize",
   "year",
-  "genre",
 ] as const;
 
 export type TrackTagKey = (typeof TAG_KEYS)[number];
-export const DEFAULT_TRACK_TAGS: TrackTagKey[] = ["codec", "bits", "sampleRate"];
+export const DEFAULT_TRACK_TAGS: TrackTagKey[] = ["codec", "bits"];
 
 export interface Track {
   id: string;
@@ -96,6 +94,7 @@ export interface AppSettings {
   bgImageUrl?: string;
   bgOpacity: number; // 0..40 (%)
   bgBlur: number; // 0..20 (px)
+  windowOpacity: number; // 60..100 (%)
   lang: Lang;
   waveformEnabled: boolean;
   closeToTray: boolean;
@@ -106,6 +105,37 @@ export interface AppSettings {
   uiScale: UiScale;
   sidebarWidth: number;
   sidebarCollapsed: boolean;
+}
+
+export interface TrackTagsDetail {
+  title: string;
+  artist: string;
+  album: string;
+  composer: string;
+  year: number | null;
+  comment: string;
+  hasLyrics: boolean;
+  hasEmbeddedCover: boolean;
+}
+
+export interface TrackTagUpdate {
+  title: string;
+  artist: string;
+  album: string;
+  composer: string;
+  year: number | null;
+  comment: string;
+  lyricsFilePath?: string | null;
+  coverImagePath?: string | null;
+}
+
+export interface SpectrogramData {
+  width: number;
+  height: number;
+  sampleRate: number;
+  durationSec: number;
+  maxFreqHz: number;
+  bins: number[];
 }
 
 export interface ContextMenuEntry {

@@ -203,3 +203,23 @@
   --folder-fg: #a7adb7;
   --bg-scroll-thumb-hover: rgba(163, 169, 179, 0.72);
 }
+
+:root[data-theme="light"][data-accent="transparent"] {
+  --accent: #4d7ea8;
+  --accent-text: #36648b;
+  --bg-selected-soft: rgba(77, 126, 168, 0.15);
+  --pill-bg-active: rgba(77, 126, 168, 0.17);
+  --play-btn-hover: #4d7ea8;
+  --folder-fg: #547fa5;
+  --bg-scroll-thumb-hover: rgba(77, 126, 168, 0.65);
+}
+
+:root[data-theme="dark"][data-accent="transparent"] {
+  --accent: #7ab0dc;
+  --accent-text: #9bc8ec;
+  --bg-selected-soft: rgba(122, 176, 220, 0.18);
+  --pill-bg-active: rgba(122, 176, 220, 0.22);
+  --play-btn-hover: #7ab0dc;
+  --folder-fg: #7ab0dc;
+  --bg-scroll-thumb-hover: rgba(122, 176, 220, 0.65);
+}

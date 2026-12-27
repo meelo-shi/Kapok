@@ -366,3 +366,43 @@ export function IconTray({ size = 15 }: IconProps) {
     </svg>
   );
 }
+
+export function IconArrowUp({ size = 15 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M8 12.5V3.5M4 7.5L8 3.5l4 4" />
+    </svg>
+  );
+}
+
+export function IconArrowDown({ size = 15 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M8 3.5v9M4 8.5l4 4 4-4" />
+    </svg>
+  );
+}
+
+export function IconLyrics({ size = 14 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 5.5h12M4 10h9.5M4 14.5h6.5" />
+    </svg>
+  );
+}
+
+export function IconEdit({ size = 14 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M13.8 3.6l2.6 2.6-9.2 9.2-3.4.8.8-3.4 9.2-9.2z" />
+    </svg>
+  );
+}
+
+export function IconSpectrum({ size = 14 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+      <path d="M3 15V10M6.5 15V6.5M10 15V4M13.5 15V8M17 15V11.5" />
+    </svg>
+  );
+}

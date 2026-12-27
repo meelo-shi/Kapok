@@ -72,23 +72,11 @@ export function buildTrackTags(track: Track, enabled: TrackTagKey[], lang: Lang)
         else if (track.channels === 2) val = t(lang, "tagStereo");
         else if (track.channels && track.channels > 2) val = `${track.channels}ch`;
         break;
-      case "encoding":
-        if (track.encodingProfile && track.encodingProfile.trim()) {
-          val = track.encodingProfile.trim();
-        } else if (track.isLossless === true) {
-          val = t(lang, "tagLossless");
-        } else if (track.isLossless === false) {
-          val = t(lang, "tagLossy");
-        }
-        break;
       case "fileSize":
         val = formatFileSize(track.fileSizeBytes);
         break;
       case "year":
         if (track.year && track.year > 0) val = String(track.year);
-        break;
-      case "genre":
-        if (track.genre && track.genre.trim()) val = track.genre.trim();
         break;
     }
     if (val) out.push(val);

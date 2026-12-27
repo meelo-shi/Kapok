@@ -5,8 +5,15 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { winStartDragging, winToggleMaximize } from "../lib/tauri";
 import { t, type Lang } from "../theme/i18n";
-import { IconChevronDown, IconChevronLeft, IconChevronRight, IconDiscPlaceholder } from "../theme/icons";
-import type { LyricLine, Track } from "../types/player";
+import {
+  IconChevronDown,
+  IconChevronLeft,
+  IconChevronRight,
+  IconDiscPlaceholder,
+  IconLyrics,
+  IconTrash,
+} from "../theme/icons";
+import type { ContextMenuEntry, LyricLine, Track } from "../types/player";
 import type { ZeotropeStore } from "../state/useStore";
 import { WindowControls } from "./WindowControls";
 
@@ -37,8 +44,12 @@ interface FramePaneProps {
   isCurrent: boolean;
   lang: Lang;
   positionSec: number;
+  hasCustomLyrics: boolean;
   style?: CSSProperties;
   onSeek: (sec: number) => void;
+  onImportLyrics: (trackId: string) => void;
+  onResetLyrics: (trackId: string) => void;
+  onContextMenu: (x: number, y: number, entries: ContextMenuEntry[]) => void;
   onCoverWheel?: (e: React.WheelEvent<HTMLDivElement>) => void;
 }
 
@@ -47,8 +58,12 @@ function ZoetropeFramePane({
   isCurrent,
   lang,
   positionSec,
+  hasCustomLyrics,
   style,
   onSeek,
+  onImportLyrics,
+  onResetLyrics,
+  onContextMenu,
   onCoverWheel,
 }: FramePaneProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -109,7 +124,33 @@ function ZoetropeFramePane({
       </div>
 
       {/* Right ~26%: Synced lyrics */}
-      <div className="zoetrope-lyrics-pane">
+      <div
+        className="zoetrope-lyrics-pane"
+        onContextMenu={(e) => {
+          if (!isCurrent || !track) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const entries: ContextMenuEntry[] = [
+            {
+              id: "import-lyrics",
+              label: t(lang, "loadLyrics"),
+              icon: <IconLyrics size={14} />,
+              onClick: () => onImportLyrics(track.id),
+            },
+          ];
+          if (hasCustomLyrics) {
+            entries.push({
+              id: "reset-lyrics",
+              label: t(lang, "resetLyrics"),
+              danger: true,
+              separatorBefore: true,
+              icon: <IconTrash size={14} />,
+              onClick: () => onResetLyrics(track.id),
+            });
+          }
+          onContextMenu(e.clientX, e.clientY, entries);
+        }}
+      >
         {track && (
           <div className="zoetrope-meta-head">
             <h2 className="zoetrope-title">{track.title}</h2>
@@ -132,7 +173,19 @@ function ZoetropeFramePane({
           }}
         >
           {frame.lyrics.length === 0 ? (
-            <span style={{ fontSize: 13, color: "var(--text-muted)" }}>{t(lang, "noLyrics")}</span>
+            <div className="lyrics-empty-state">
+              <span style={{ fontSize: 13, color: "var(--text-muted)" }}>{t(lang, "noLyrics")}</span>
+              {isCurrent && track && (
+                <button
+                  type="button"
+                  className="empty-btn"
+                  onClick={() => onImportLyrics(track.id)}
+                >
+                  <IconLyrics size={14} />
+                  {t(lang, "loadLyrics")}
+                </button>
+              )}
+            </div>
           ) : (
             frame.lyrics.map((line, idx) => {
               const isActive =
@@ -167,9 +220,10 @@ interface ZoetropeViewProps {
   store: ZeotropeStore;
   settingsOpen: boolean;
   onToggleSettings: (anchor: DOMRect) => void;
+  onContextMenu: (x: number, y: number, entries: ContextMenuEntry[]) => void;
 }
 
-export function ZoetropeView({ store, settingsOpen, onToggleSettings }: ZoetropeViewProps) {
+export function ZoetropeView({ store, settingsOpen, onToggleSettings, onContextMenu }: ZoetropeViewProps) {
   const {
     currentTrack,
     lyrics,
@@ -372,8 +426,12 @@ export function ZoetropeView({ store, settingsOpen, onToggleSettings }: Zoetrope
             isCurrent={item.isCurrent}
             lang={lang}
             positionSec={playback.positionSec}
+            hasCustomLyrics={!!(item.frame.track && store.customLyrics[item.frame.track.id])}
             style={item.style}
             onSeek={store.seekTo}
+            onImportLyrics={(tid) => void store.importLyricsForTrack(tid)}
+            onResetLyrics={store.clearCustomLyricsForTrack}
+            onContextMenu={onContextMenu}
             onCoverWheel={item.onWheel}
           />
         ))}
