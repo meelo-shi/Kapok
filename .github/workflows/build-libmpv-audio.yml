@@ -106,6 +106,7 @@ jobs:
             -Dlibmpv=true \
             -Dcplayer=false \
             -Dauto_features=disabled \
+            -Dgl=disabled \
             -Dwasapi=enabled \
             -Dwin32-threads=enabled \
             -Diconv=enabled \
