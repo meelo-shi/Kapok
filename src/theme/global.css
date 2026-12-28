@@ -1551,12 +1551,12 @@ input {
   transform: translateX(14px);
 }
 
-/* Zoetrope Detail Overlay */
-.zoetrope-overlay {
+/* Now Playing Detail Overlay */
+.now-playing-overlay {
   position: absolute;
   inset: 0;
   z-index: 20;
-  background: var(--zoetrope-gap);
+  background: var(--now-playing-gap);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1564,37 +1564,37 @@ input {
   will-change: opacity, transform;
 }
 
-.zoetrope-overlay.closed {
+.now-playing-overlay.closed {
   opacity: 0;
   transform: translate3d(0, 38px, 0);
   pointer-events: none;
 }
 
-.zoetrope-overlay.open {
+.now-playing-overlay.open {
   opacity: 1;
   transform: translate3d(0, 0, 0);
   pointer-events: auto;
 }
 
-.zoetrope-stage {
+.now-playing-stage {
   position: relative;
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: var(--zoetrope-gap);
+  background: var(--now-playing-gap);
 }
 
-.zoetrope-frame {
+.now-playing-frame {
   position: absolute;
   inset: 0;
   display: flex;
   width: 100%;
   height: 100%;
-  background: var(--zoetrope-bg);
+  background: var(--now-playing-bg);
   will-change: transform;
 }
 
-.zoetrope-topbar {
+.now-playing-topbar {
   position: absolute;
   top: 0;
   left: 0;
@@ -1608,21 +1608,21 @@ input {
   pointer-events: none;
 }
 
-.zoetrope-topbar > * {
+.now-playing-topbar > * {
   pointer-events: auto;
 }
 
-.zoetrope-art-pane {
+.now-playing-art-pane {
   flex: 0 0 74%;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: var(--zoetrope-bg);
+  background: var(--now-playing-bg);
 }
 
-.zoetrope-art-edge-fade {
+.now-playing-art-edge-fade {
   position: absolute;
   top: 0;
   right: 0;
@@ -1630,18 +1630,18 @@ input {
   width: 56px;
   pointer-events: none;
   z-index: 3;
-  background: linear-gradient(to right, rgba(0, 0, 0, 0), var(--zoetrope-bg));
+  background: linear-gradient(to right, rgba(0, 0, 0, 0), var(--now-playing-bg));
   opacity: 0.65;
 }
 
-.zoetrope-nav-arrow {
+.now-playing-nav-arrow {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
   width: 38px;
   height: 38px;
   border-radius: 50%;
-  background: var(--zoetrope-arrow-bg);
+  background: var(--now-playing-arrow-bg);
   backdrop-filter: blur(8px);
   color: var(--text);
   display: grid;
@@ -1652,24 +1652,24 @@ input {
   transition: opacity 160ms ease, color 120ms ease, transform 120ms ease;
 }
 
-.zoetrope-nav-arrow.visible {
+.now-playing-nav-arrow.visible {
   opacity: 1;
 }
 
-.zoetrope-nav-arrow:hover {
+.now-playing-nav-arrow:hover {
   color: var(--accent-text);
   transform: translateY(-50%) scale(1.05);
 }
 
-.zoetrope-nav-arrow.prev {
+.now-playing-nav-arrow.prev {
   left: 14px;
 }
 
-.zoetrope-nav-arrow.next {
+.now-playing-nav-arrow.next {
   left: calc(74% - 52px);
 }
 
-.zoetrope-blur-bg {
+.now-playing-blur-bg {
   position: absolute;
   inset: -40px;
   background-size: cover;
@@ -1680,7 +1680,7 @@ input {
   pointer-events: none;
 }
 
-.zoetrope-cover-frame {
+.now-playing-cover-frame {
   position: relative;
   z-index: 2;
   max-width: min(76%, 680px);
@@ -1694,17 +1694,17 @@ input {
   place-items: center;
 }
 
-.zoetrope-cover-frame img {
+.now-playing-cover-frame img {
   width: 100%;
   height: 100%;
   object-fit: contain;
   display: block;
 }
 
-.zoetrope-lyrics-pane {
+.now-playing-lyrics-pane {
   flex: 0 0 26%;
   min-width: 220px;
-  background: var(--zoetrope-scrim);
+  background: var(--now-playing-scrim);
   border-left: 1px solid var(--divider);
   display: flex;
   flex-direction: column;
@@ -1712,26 +1712,26 @@ input {
   overflow: hidden;
 }
 
-.zoetrope-meta-head {
+.now-playing-meta-head {
   margin-bottom: 18px;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--divider);
 }
 
-.zoetrope-title {
+.now-playing-title {
   font-size: 16px;
   font-weight: 700;
   color: var(--text);
   margin: 0 0 4px;
 }
 
-.zoetrope-sub {
+.now-playing-sub {
   font-size: 12.5px;
   color: var(--text-secondary);
   margin: 0;
 }
 
-.zoetrope-lyrics-scroll {
+.now-playing-lyrics-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -1744,7 +1744,7 @@ input {
 .lyric-line {
   font-size: 14.5px;
   line-height: 1.5;
-  color: var(--zoetrope-lyric-dim);
+  color: var(--now-playing-lyric-dim);
   transition: color 180ms ease;
   text-align: left;
   cursor: pointer;
@@ -1755,7 +1755,7 @@ input {
 }
 
 .lyric-line.active {
-  color: var(--zoetrope-lyric-active);
+  color: var(--now-playing-lyric-active);
   font-weight: 600;
 }
 

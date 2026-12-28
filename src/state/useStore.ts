@@ -71,7 +71,7 @@ export interface ToastNotice {
 
 export { collectFolderTrackIds };
 
-export function useZeotropeStore() {
+export function usePlayerStore() {
   const initial = useMemo(() => loadInitialState(), []);
   const [settings, setSettings] = useState<AppSettings>(initial.settings);
   const [tracks, setTracks] = useState<Record<string, Track>>(initial.tracks);
@@ -85,7 +85,7 @@ export function useZeotropeStore() {
   const [expandedFolderIds, setExpandedFolderIds] = useState<Set<string>>(() => new Set());
   const [favoritesExpanded, setFavoritesExpanded] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
-  const [zoetropeOpen, setZoetropeOpen] = useState(false);
+  const [nowPlayingOpen, setNowPlayingOpen] = useState(false);
   const [toast, setToast] = useState<ToastNotice | null>(null);
   const [lyricsState, setLyricsState] = useState<{ trackId: string | null; lines: LyricLine[] }>({
     trackId: null,
@@ -148,7 +148,7 @@ export function useZeotropeStore() {
     activePlaylistId,
     customLyrics,
     playback,
-    zoetropeOpen,
+    nowPlayingOpen,
   });
   stateRef.current = {
     settings,
@@ -162,7 +162,7 @@ export function useZeotropeStore() {
     activePlaylistId,
     customLyrics,
     playback,
-    zoetropeOpen,
+    nowPlayingOpen,
   };
 
   const showToast = useCallback((message: string, kind: "info" | "error" = "info") => {
@@ -1311,7 +1311,7 @@ export function useZeotropeStore() {
       setLyricsState({ trackId: null, lines: [] });
       return;
     }
-    if (!zoetropeOpen) return;
+    if (!nowPlayingOpen) return;
     const tid = currentTrack.id;
     const reqKey = `${tid}|${activeCustomLyricPath ?? ""}|${lyricsVersion}`;
     if (requestedLyricsIdRef.current === reqKey) return;
@@ -1339,7 +1339,7 @@ export function useZeotropeStore() {
         requestedLyricsIdRef.current = null;
       }
     };
-  }, [zoetropeOpen, currentTrack?.id, currentTrack?.path, activeCustomLyricPath, lyricsVersion]);
+  }, [nowPlayingOpen, currentTrack?.id, currentTrack?.path, activeCustomLyricPath, lyricsVersion]);
 
   const drainPendingOpenPaths = useCallback(async () => {
     if (!isTauri() || !hydratedRef.current) return;
@@ -1617,7 +1617,7 @@ export function useZeotropeStore() {
     expandedFolderIds,
     favoritesExpanded,
     searchQuery,
-    zoetropeOpen,
+    nowPlayingOpen,
     toast,
     customLyrics,
     lyrics: lyricsState.trackId === currentTrack?.id ? lyricsState.lines : [],
@@ -1634,7 +1634,7 @@ export function useZeotropeStore() {
     setActivePlaylistId,
     setFavoritesExpanded,
     setSearchQuery,
-    setZoetropeOpen,
+    setNowPlayingOpen,
     toggleTheme,
     setAccent,
     chooseBackgroundImage,
@@ -1685,4 +1685,4 @@ export function useZeotropeStore() {
   };
 }
 
-export type ZeotropeStore = ReturnType<typeof useZeotropeStore>;
+export type PlayerStore = ReturnType<typeof usePlayerStore>;

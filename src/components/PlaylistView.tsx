@@ -21,10 +21,10 @@ import {
   IconTrash,
 } from "../theme/icons";
 import type { ContextMenuEntry, Track } from "../types/player";
-import type { ZeotropeStore } from "../state/useStore";
+import type { PlayerStore } from "../state/useStore";
 
 interface PlaylistViewProps {
-  store: ZeotropeStore;
+  store: PlayerStore;
   onContextMenu: (x: number, y: number, entries: ContextMenuEntry[]) => void;
   onEditTrackTags: (track: Track) => void;
   onOpenSpectrogram: (track: Track) => void;
@@ -438,7 +438,7 @@ export function PlaylistView({ store, onContextMenu, onEditTrackTags, onOpenSpec
                   onClick={(e) => {
                     if (!suppressNextClickRef.current && isPlaying && !drag) {
                       e.stopPropagation();
-                      store.setZoetropeOpen(true);
+                      store.setNowPlayingOpen(true);
                     }
                   }}
                 >
@@ -544,7 +544,7 @@ export function PlaylistView({ store, onContextMenu, onEditTrackTags, onOpenSpec
                   onClick={(e) => {
                     if (!suppressNextClickRef.current && isPlaying && !drag) {
                       e.stopPropagation();
-                      store.setZoetropeOpen(true);
+                      store.setNowPlayingOpen(true);
                     }
                   }}
                 >

@@ -6,14 +6,14 @@ import { useEffect, useRef, useState } from "react";
 import { t } from "../theme/i18n";
 import { IconClose, IconPlus, IconTrash } from "../theme/icons";
 import type { ContextMenuEntry } from "../types/player";
-import type { ZeotropeStore } from "../state/useStore";
+import type { PlayerStore } from "../state/useStore";
 
 function countDuplicates(ids: string[]): number {
   return ids.length - new Set(ids).size;
 }
 
 interface PlaylistTabsProps {
-  store: ZeotropeStore;
+  store: PlayerStore;
   onContextMenu: (x: number, y: number, entries: ContextMenuEntry[]) => void;
 }
 

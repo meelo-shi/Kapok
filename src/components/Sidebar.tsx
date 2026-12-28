@@ -21,7 +21,7 @@ import {
   IconTrash,
 } from "../theme/icons";
 import type { ContextMenuEntry, FolderGroup, Track } from "../types/player";
-import { collectFolderTrackIds, type ZeotropeStore } from "../state/useStore";
+import { collectFolderTrackIds, type PlayerStore } from "../state/useStore";
 
 interface FilteredFolderNode {
   folder: FolderGroup;
@@ -55,7 +55,7 @@ function onActivateKey(action: () => void) {
 }
 
 interface SidebarProps {
-  store: ZeotropeStore;
+  store: PlayerStore;
   onContextMenu: (x: number, y: number, entries: ContextMenuEntry[]) => void;
   onEditTrackTags: (track: Track) => void;
   onOpenSpectrogram: (track: Track) => void;
@@ -315,7 +315,7 @@ export function Sidebar({ store, onContextMenu, onEditTrackTags, onOpenSpectrogr
       setDraggingTrack(null);
       setDropTargetPath(null);
       if (active) resetSuppressClick();
-      if (active && targetPath) {
+      if (active && targetPath && targetPath !== sourceFolderPath) {
         void store.moveTrackToFolder(tr.id, targetPath);
       } else if (droppedOnSidebarBlank && sourceFolderPath) {
         void store.moveTrackOutOfFolder(tr.id, sourceFolderPath);
@@ -396,9 +396,8 @@ export function Sidebar({ store, onContextMenu, onEditTrackTags, onOpenSpectrogr
     const hasChildren = subfolders.length > 0 || directTrackIds.length > 0;
 
     return (
-      <div key={folder.id}>
+      <div key={folder.id} data-folder-path={folder.path}>
         <div
-          data-folder-path={folder.path}
           className={`sidebar-row folder${depth > 0 ? " subfolder" : ""}${
             hasActiveTrack && !isExpanded ? " active" : ""
           }${dropTargetPath === folder.path ? " drop-target" : ""}`}

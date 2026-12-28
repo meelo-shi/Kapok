@@ -38,12 +38,12 @@
   --menu-border: #dfddd6;
   --menu-switch-off: #d6d2cb;
   --pill-bg: #f1efe9;
-  --zoetrope-bg: #f4f2ee;
-  --zoetrope-scrim: rgba(244, 242, 238, 0.81);
-  --zoetrope-gap: #e4e0da;
-  --zoetrope-lyric-active: #1c1c1a;
-  --zoetrope-lyric-dim: rgba(64, 62, 58, 0.47);
-  --zoetrope-arrow-bg: rgba(255, 255, 255, 0.72);
+  --now-playing-bg: #f4f2ee;
+  --now-playing-scrim: rgba(244, 242, 238, 0.81);
+  --now-playing-gap: #e4e0da;
+  --now-playing-lyric-active: #1c1c1a;
+  --now-playing-lyric-dim: rgba(64, 62, 58, 0.47);
+  --now-playing-arrow-bg: rgba(255, 255, 255, 0.72);
   --ui-scale: 1;
 
   /* Default Accent: Warm Orange */
@@ -91,12 +91,12 @@
   --menu-border: #323640;
   --menu-switch-off: #424752;
   --pill-bg: #232730;
-  --zoetrope-bg: #0c0d10;
-  --zoetrope-scrim: rgba(12, 13, 16, 0.78);
-  --zoetrope-gap: #060709;
-  --zoetrope-lyric-active: #f8f9fc;
-  --zoetrope-lyric-dim: rgba(210, 214, 224, 0.42);
-  --zoetrope-arrow-bg: rgba(24, 26, 32, 0.69);
+  --now-playing-bg: #0c0d10;
+  --now-playing-scrim: rgba(12, 13, 16, 0.78);
+  --now-playing-gap: #060709;
+  --now-playing-lyric-active: #f8f9fc;
+  --now-playing-lyric-dim: rgba(210, 214, 224, 0.42);
+  --now-playing-arrow-bg: rgba(24, 26, 32, 0.69);
 
   /* Default Accent: Warm Orange */
   --accent: #f09336;

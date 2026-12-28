@@ -1,6 +1,6 @@
 /**
  * @file Root application shell composing the custom frameless titlebar, sidebar library,
- * playlist workspace, Zoetrope detail overlay, bottom player bar, and global shortcut / drag-drop
+ * playlist workspace, Now Playing detail overlay, bottom player bar, and global shortcut / drag-drop
  * listeners.
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
@@ -8,7 +8,7 @@ import { isTauri, winStartDragging, winToggleMaximize } from "./lib/tauri";
 import { t } from "./theme/i18n";
 import { IconSidebarToggle } from "./theme/icons";
 import type { ContextMenuEntry, Track } from "./types/player";
-import { useZeotropeStore } from "./state/useStore";
+import { usePlayerStore } from "./state/useStore";
 import { ContextMenu } from "./components/ContextMenu";
 import { PlayerBar } from "./components/PlayerBar";
 import { PlaylistTabs } from "./components/PlaylistTabs";
@@ -18,7 +18,7 @@ import { Sidebar } from "./components/Sidebar";
 import { SpectrogramModal } from "./components/SpectrogramModal";
 import { TagEditorModal } from "./components/TagEditorModal";
 import { WindowControls } from "./components/WindowControls";
-import { ZoetropeView } from "./components/ZoetropeView";
+import { NowPlayingView } from "./components/NowPlayingView";
 
 interface MenuPopup {
   x: number;
@@ -27,7 +27,7 @@ interface MenuPopup {
 }
 
 export function App() {
-  const store = useZeotropeStore();
+  const store = usePlayerStore();
   const { settings } = store;
   const lang = settings.lang;
 
@@ -66,7 +66,7 @@ export function App() {
   const popupOpenRef = useRef(false);
   popupOpenRef.current = !!settingsAnchor || !!ctxMenu || !!editingTrackId || !!spectrogramTrackId;
 
-  // Keyboard shortcuts (Space, Esc, ArrowLeft/Right in Zoetrope) — registered once
+  // Keyboard shortcuts (Space, Esc, ArrowLeft/Right in Now Playing view) — registered once
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const s = storeRef.current;
@@ -77,16 +77,16 @@ export function App() {
           target.tagName === "TEXTAREA" ||
           target.tagName === "SELECT" ||
           target.isContentEditable);
-      if (e.key === "Escape" && !popupOpenRef.current && s.zoetropeOpen) {
-        s.setZoetropeOpen(false);
+      if (e.key === "Escape" && !popupOpenRef.current && s.nowPlayingOpen) {
+        s.setNowPlayingOpen(false);
         return;
       }
-      if (!inEditable && s.zoetropeOpen && e.key === "ArrowLeft") {
+      if (!inEditable && s.nowPlayingOpen && e.key === "ArrowLeft") {
         e.preventDefault();
         s.stepTrack(-1);
         return;
       }
-      if (!inEditable && s.zoetropeOpen && e.key === "ArrowRight") {
+      if (!inEditable && s.nowPlayingOpen && e.key === "ArrowRight") {
         e.preventDefault();
         s.stepTrack(1);
         return;
@@ -224,7 +224,7 @@ export function App() {
             />
           </main>
 
-          <ZoetropeView
+          <NowPlayingView
             store={store}
             settingsOpen={!!settingsAnchor}
             onToggleSettings={toggleSettings}

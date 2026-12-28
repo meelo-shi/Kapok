@@ -14,11 +14,11 @@ import {
   IconPrev,
   IconVolume,
 } from "../theme/icons";
-import type { ZeotropeStore } from "../state/useStore";
+import type { PlayerStore } from "../state/useStore";
 import { WaveformBar } from "./WaveformBar";
 
 interface PlayerBarProps {
-  store: ZeotropeStore;
+  store: PlayerStore;
 }
 
 export function PlayerBar({ store }: PlayerBarProps) {
@@ -58,7 +58,7 @@ export function PlayerBar({ store }: PlayerBarProps) {
       />
 
       <div className="player-bar">
-        {/* Left: Cover + Title + Artist (toggle Zoetrope overlay when playing) */}
+        {/* Left: Cover + Title + Artist (toggle Now Playing overlay when playing) */}
         <div
           className="player-left"
           role={currentTrack ? "button" : undefined}
@@ -66,13 +66,13 @@ export function PlayerBar({ store }: PlayerBarProps) {
           title={currentTrack ? t(lang, "tipDetails") : undefined}
           style={currentTrack ? undefined : { cursor: "default", pointerEvents: "none" }}
           onClick={() => {
-            if (currentTrack) store.setZoetropeOpen(!store.zoetropeOpen);
+            if (currentTrack) store.setNowPlayingOpen(!store.nowPlayingOpen);
           }}
           onKeyDown={(e) => {
             if (currentTrack && (e.key === "Enter" || e.key === " ")) {
               e.preventDefault();
               e.stopPropagation();
-              store.setZoetropeOpen(!store.zoetropeOpen);
+              store.setNowPlayingOpen(!store.nowPlayingOpen);
             }
           }}
         >

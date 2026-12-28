@@ -19,7 +19,8 @@ import {
   type TrackTagKey,
 } from "../types/player";
 
-export const STORAGE_KEY = "zeotrope.state.v1";
+export const STORAGE_KEY = "kapok.state.v1";
+const LEGACY_STORAGE_KEY = "zeotrope.state.v1";
 
 export interface PersistedState {
   settings: AppSettings;
@@ -526,7 +527,7 @@ export function parsePersistedState(raw: string, resumeRaw?: string | null): Per
 /** Loads and validates persisted state from `localStorage`, falling back safely on corruption. */
 export function loadInitialState(): PersistedState {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) return createDefaultState();
     return parsePersistedState(raw);
   } catch {

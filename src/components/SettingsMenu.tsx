@@ -24,7 +24,7 @@ import {
   IconWave,
 } from "../theme/icons";
 import { ACCENT_IDS, TAG_KEYS, type AccentId, type TrackTagKey, type UiScale } from "../types/player";
-import type { ZeotropeStore } from "../state/useStore";
+import type { PlayerStore } from "../state/useStore";
 
 type SubmenuId = "accent" | "background" | "rowWidth" | "rowHeight" | "trackTags" | "uiScale" | null;
 
@@ -80,7 +80,7 @@ function ChoiceList<T extends string | number>({
 
 interface SettingsMenuProps {
   anchor: DOMRect;
-  store: ZeotropeStore;
+  store: PlayerStore;
   onClose: () => void;
 }
 
