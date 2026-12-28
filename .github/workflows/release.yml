@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: write
-  actions: read
 
 jobs:
   build-windows:
@@ -46,69 +45,6 @@ jobs:
       - name: Rust clippy
         run: cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings
 
-      - name: Download audio-only libmpv-2.dll (from repo Actions artifact, fallback to shinchiro)
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          $headers = @{
-            "User-Agent" = "Kapok-CI"
-            "Authorization" = "Bearer $env:GH_TOKEN"
-          }
-          New-Item -ItemType Directory -Force -Path "$PWD\mpv-dll" | Out-Null
-
-          # 1. Prefer our own trimmed audio-only libmpv-2.dll artifact (~11.6 MB)
-          try {
-            $arts = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GH_REPO/actions/artifacts?name=libmpv-audio-win64&per_page=10" -Headers $headers
-            $latest = $arts.artifacts | Where-Object { -not $_.expired } | Sort-Object created_at -Descending | Select-Object -First 1
-            if ($latest) {
-              Write-Host "Downloading trimmed audio-only libmpv artifact #$($latest.id)..."
-              Invoke-WebRequest -Uri $latest.archive_download_url -OutFile mpv-audio-artifact.zip -Headers $headers
-              Expand-Archive -Path mpv-audio-artifact.zip -DestinationPath "$PWD\mpv-unpack" -Force
-              $dll = (Get-ChildItem "$PWD\mpv-unpack" -Recurse -Filter "libmpv-2.dll" | Select-Object -First 1).FullName
-              if (-not $dll) {
-                $inner = (Get-ChildItem "$PWD\mpv-unpack" -Recurse -Filter "*.zip" | Select-Object -First 1).FullName
-                if ($inner) {
-                  Expand-Archive -Path $inner -DestinationPath "$PWD\mpv-unpack\inner" -Force
-                  $dll = (Get-ChildItem "$PWD\mpv-unpack\inner" -Recurse -Filter "libmpv-2.dll" | Select-Object -First 1).FullName
-                }
-              }
-              if ($dll) {
-                Copy-Item $dll "$PWD\mpv-dll\libmpv-2.dll" -Force
-                Write-Host "Using trimmed audio-only libmpv-2.dll ($([math]::Round((Get-Item "$PWD\mpv-dll\libmpv-2.dll").Length/1MB,2)) MB)"
-              }
-            }
-          } catch {
-            Write-Warning "Could not fetch audio-only libmpv artifact: $_"
-          }
-
-          # 2. Fallback to shinchiro full build only if artifact is unavailable/expired
-          if (-not (Test-Path "$PWD\mpv-dll\libmpv-2.dll")) {
-            Write-Host "Falling back to shinchiro/mpv-winbuild-cmake..."
-            $release = Invoke-RestMethod -Uri "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest" -Headers $headers
-            $asset = $release.assets | Where-Object { $_.name -match '^mpv-dev-x86_64-(?!v3).*\.7z$' } | Select-Object -First 1
-            if (-not $asset) {
-              $asset = $release.assets | Where-Object { $_.name -match '^mpv-dev-x86_64.*\.7z$' } | Select-Object -First 1
-            }
-            if (-not $asset) { throw "Could not find mpv-dev-x86_64 asset in shinchiro releases" }
-            Invoke-WebRequest -Uri $asset.browser_download_url -OutFile mpv-dev.7z -Headers $headers
-            7z e mpv-dev.7z libmpv-2.dll -r -o"$PWD\mpv-dll" -y | Out-Null
-          }
-
-          if (-not (Test-Path "$PWD\mpv-dll\libmpv-2.dll")) {
-            throw "libmpv-2.dll missing after extraction"
-          }
-
-      - name: Frontend typecheck
-        run: npm run typecheck
-
-      - name: Rust unit tests
-        run: cargo test --lib --manifest-path src-tauri/Cargo.toml
-
-      - name: Rust clippy
-        run: cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings
-
       - name: Build Kapok (no-bundle)
         run: npx tauri build --no-bundle
 
@@ -119,7 +55,7 @@ jobs:
           $stage = Join-Path $PWD "Kapok-portable-stage"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "src-tauri/target/release/kapok.exe" (Join-Path $stage "Kapok.exe")
-          Copy-Item "mpv-dll/libmpv-2.dll" (Join-Path $stage "libmpv-2.dll")
+          Copy-Item "src-tauri/resources/libmpv-2.dll" (Join-Path $stage "libmpv-2.dll")
           Copy-Item "LICENSE" (Join-Path $stage "LICENSE")
           if (Test-Path "src-tauri/target/release/WebView2Loader.dll") {
             Copy-Item "src-tauri/target/release/WebView2Loader.dll" (Join-Path $stage "WebView2Loader.dll")
