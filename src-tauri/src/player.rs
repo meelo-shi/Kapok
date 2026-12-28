@@ -393,7 +393,6 @@ impl MpvPlayer {
             ("idle", "yes"),
             ("keep-open", "no"),
             ("gapless-audio", "yes"),
-            ("ytdl", "no"),
             ("terminal", "no"),
             ("msg-level", "all=no"),
         ];
@@ -405,6 +404,12 @@ impl MpvPlayer {
                 unsafe { (api.terminate_destroy)(ctx) };
                 return Err(format!("Failed to set option {k}={v}: {}", api.err_text(rc)));
             }
+        }
+        // Optional flags that may be absent in trimmed audio-only libmpv builds
+        for (k, v) in [("ytdl", "no")] {
+            let ck = CString::new(k).unwrap();
+            let cv = CString::new(v).unwrap();
+            let _ = unsafe { (api.set_option_string)(ctx, ck.as_ptr(), cv.as_ptr()) };
         }
 
         let rc = unsafe { (api.initialize)(ctx) };

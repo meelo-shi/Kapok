@@ -10,6 +10,7 @@ src-tauri/resources/*.dll
 src-tauri/resources/*.so*
 Kapok-portable
 Kapok-*-portable.zip
+libmpv-audio-*.zip
 test-music
 
 # Local experience notes
