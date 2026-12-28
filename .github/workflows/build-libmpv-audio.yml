@@ -1,0 +1,139 @@
+name: Build Audio-Only libmpv (Windows x64)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-libmpv-audio.yml"
+
+jobs:
+  build-win64:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - name: Setup MSYS2 UCRT64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            git
+            make
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-meson
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-nasm
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-libiconv
+            mingw-w64-ucrt-x86_64-libass
+
+      - name: Prepare build prefix
+        run: |
+          mkdir -p /tmp/src /tmp/prefix/lib/pkgconfig /tmp/out
+
+      - name: Build audio-only FFmpeg (static, no video/network/libsoxr)
+        run: |
+          set -euo pipefail
+          cd /tmp/src
+          curl -fsSL https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz -o ffmpeg.tar.xz
+          tar -xf ffmpeg.tar.xz
+          cd ffmpeg-7.1.1
+
+          ./configure \
+            --prefix=/tmp/prefix \
+            --enable-static \
+            --disable-shared \
+            --disable-everything \
+            --disable-programs \
+            --disable-doc \
+            --disable-network \
+            --disable-autodetect \
+            --disable-avdevice \
+            --disable-postproc \
+            --enable-swresample \
+            --enable-swscale \
+            --enable-zlib \
+            --enable-protocol=file \
+            --enable-demuxer=flac,mp3,mov,aac,ogg,wav,aiff,ape,wv,dsf,dff,mpc,mpc8,shorten,asf,matroska \
+            --enable-parser=flac,mpegaudio,aac,aac_latm,opus,vorbis \
+            --enable-decoder=flac,mp3,mp3float,aac,aac_fixed,alac,opus,vorbis,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_s32be,pcm_f32le,pcm_f32be,pcm_f64le,pcm_u8,ape,wavpack,dsd_lsbf,dsd_msbf,dsd_lsbf_planar,dsd_msbf_planar,mpc7,mpc8,shorten,wmav1,wmav2,wmalossless,wmapro \
+            --enable-filter=aformat,anull,aresample,atempo,volume,anullsrc,anullsink,abuffersink,abuffer,asetpts,format,null
+
+          make -j"$(nproc)"
+          make install
+
+      - name: Build minimal stub libplacebo (static, no GPU/shaderc)
+        run: |
+          set -euo pipefail
+          cd /tmp/src
+          git clone --depth 1 --branch v7.349.0 --recursive https://code.videolan.org/videolan/libplacebo.git
+          cd libplacebo
+          meson setup build \
+            --prefix=/tmp/prefix \
+            --buildtype=release \
+            -Ddefault_library=static \
+            -Dvulkan=disabled \
+            -Dopengl=disabled \
+            -Dd3d11=disabled \
+            -Dshaderc=disabled \
+            -Dglslang=disabled \
+            -Dlcms=disabled \
+            -Dxxhash=disabled \
+            -Ddemos=false \
+            -Dtests=false
+          meson compile -C build
+          meson install -C build
+
+      - name: Build audio-only libmpv-2.dll
+        run: |
+          set -euo pipefail
+          export PKG_CONFIG_PATH="/tmp/prefix/lib/pkgconfig:/ucrt64/lib/pkgconfig"
+          export PKG_CONFIG="pkg-config --static"
+
+          cd /tmp/src
+          git clone --depth 1 --branch v0.39.0 https://github.com/mpv-player/mpv.git
+          cd mpv
+
+          meson setup build \
+            --prefix=/tmp/prefix \
+            --buildtype=release \
+            --prefer-static \
+            -Dlibmpv=true \
+            -Dcplayer=false \
+            -Dauto_features=disabled \
+            -Dwasapi=enabled \
+            -Dwin32-threads=enabled \
+            -Diconv=enabled \
+            -Dc_link_args="-static-libgcc -static-libstdc++ -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic"
+
+          meson compile -C build
+          cp build/libmpv-2.dll /tmp/out/libmpv-2.dll
+          strip --strip-unneeded /tmp/out/libmpv-2.dll
+
+          ls -lh /tmp/out/libmpv-2.dll
+          echo "=== Imported DLLs ==="
+          objdump -p /tmp/out/libmpv-2.dll | grep "DLL Name:"
+
+      - name: Package zip artifact
+        shell: pwsh
+        run: |
+          $dll = "D:\a\_temp\msys64\tmp\out\libmpv-2.dll"
+          if (-not (Test-Path $dll)) {
+            $dll = (Get-ChildItem -Path "C:\","D:\" -Filter "libmpv-2.dll" -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'tmp\\out\\libmpv-2\.dll' } | Select-Object -First 1).FullName
+          }
+          New-Item -ItemType Directory -Force -Path "${{ github.workspace }}\dist-libmpv" | Out-Null
+          Copy-Item $dll "${{ github.workspace }}\dist-libmpv\libmpv-2.dll" -Force
+          Compress-Archive -Path "${{ github.workspace }}\dist-libmpv\libmpv-2.dll" -DestinationPath "${{ github.workspace }}\dist-libmpv\libmpv-audio-win64.zip" -Force
+          Get-ChildItem "${{ github.workspace }}\dist-libmpv" | Select-Object Name, @{N='MB';E={[math]::Round($_.Length/1MB,2)}}
+
+      - name: Upload libmpv-2.dll artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-audio-win64
+          path: dist-libmpv/
+          retention-days: 30
