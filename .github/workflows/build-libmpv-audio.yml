@@ -110,7 +110,7 @@ jobs:
             -Dwasapi=enabled \
             -Dwin32-threads=enabled \
             -Diconv=enabled \
-            -Dc_link_args="-static-libgcc -static-libstdc++ -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic"
+            -Dc_link_args="-static-libgcc -static-libstdc++ -Wl,-Bstatic -lstdc++ -lwinpthread -Wl,-Bdynamic"
 
           meson compile -C build
           cp build/libmpv-2.dll /tmp/out/libmpv-2.dll
