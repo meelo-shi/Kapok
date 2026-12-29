@@ -20,10 +20,11 @@ import {
   IconTrash,
 } from "../theme/icons";
 import type { ContextMenuEntry, Track } from "../types/player";
-import type { PlayerStore } from "../state/useStore";
+import { flattenCollections, type PlayerStore } from "../state/useStore";
 
 interface PlaylistViewProps {
   store: PlayerStore;
+  ctxMenuOpen: boolean;
   onContextMenu: (x: number, y: number, entries: ContextMenuEntry[]) => void;
   onEditTrackTags: (track: Track) => void;
 }
@@ -41,7 +42,7 @@ interface DragState {
   track: Track;
 }
 
-export function PlaylistView({ store, onContextMenu, onEditTrackTags }: PlaylistViewProps) {
+export function PlaylistView({ store, ctxMenuOpen, onContextMenu, onEditTrackTags }: PlaylistViewProps) {
   const { activePlaylist, playlists, tracks, settings, playback, favoriteTrackIds } = store;
   const lang = settings.lang;
   const isGallery = settings.playlistViewMode === "gallery";
@@ -61,7 +62,12 @@ export function PlaylistView({ store, onContextMenu, onEditTrackTags }: Playlist
   const locateRafRef = useRef<number>(0);
 
   const [drag, setDrag] = useState<DragState | null>(null);
+  const [ctxIdx, setCtxIdx] = useState<number | null>(null);
   const [locateDir, setLocateDir] = useState<"up" | "down" | null>(null);
+
+  useEffect(() => {
+    if (!ctxMenuOpen) setCtxIdx(null);
+  }, [ctxMenuOpen]);
 
   rowRefs.current.length = activePlaylist.trackIds.length;
 
@@ -379,9 +385,10 @@ export function PlaylistView({ store, onContextMenu, onEditTrackTags }: Playlist
     ]);
   };
 
-  const openTrackMenu = (e: React.MouseEvent, tr: Track) => {
+  const openTrackMenu = (e: React.MouseEvent, tr: Track, idx: number) => {
     e.preventDefault();
     e.stopPropagation();
+    setCtxIdx(idx);
     const otherPlaylists = playlists.filter((p) => p.id !== activePlaylist.id);
     const items: ContextMenuEntry[] = [];
     if (otherPlaylists.length > 0) {
@@ -396,14 +403,15 @@ export function PlaylistView({ store, onContextMenu, onEditTrackTags }: Playlist
         })),
       });
     }
-    if (store.collections.length > 0) {
+    const flatCols = flattenCollections(store.collections);
+    if (flatCols.length > 0) {
       items.push({
         id: "add-to-col",
         label: t(lang, "menuAddToCollection"),
         icon: <IconFolderOutline size={14} />,
-        children: store.collections.map((col) => ({
+        children: flatCols.map((col) => ({
           id: `add_col_${col.id}`,
-          label: col.name,
+          label: col.label,
           onClick: () => store.addTracksToCollection(col.id, [tr.id]),
         })),
       });
@@ -470,8 +478,8 @@ export function PlaylistView({ store, onContextMenu, onEditTrackTags }: Playlist
                   rowRefs.current[idx] = el;
                 }}
                 className={`gallery-card${isPlaying ? " playing" : ""}${
-                  drag?.fromIdx === idx ? " dragging-source" : ""
-                }`}
+                  ctxIdx === idx ? " ctx-target" : ""
+                }${drag?.fromIdx === idx ? " dragging-source" : ""}`}
                 onPointerDown={(e) => handleRowPointerDown(e, idx, tr)}
                 onClick={() => {
                   if (suppressNextClickRef.current) {
@@ -486,7 +494,7 @@ export function PlaylistView({ store, onContextMenu, onEditTrackTags }: Playlist
                     }
                   }
                 }}
-                onContextMenu={(e) => openTrackMenu(e, tr)}
+                onContextMenu={(e) => openTrackMenu(e, tr, idx)}
               >
                 <div
                   className="gallery-art-wrap"
@@ -554,8 +562,8 @@ export function PlaylistView({ store, onContextMenu, onEditTrackTags }: Playlist
                   rowRefs.current[idx] = el;
                 }}
                 className={`track-row height-${settings.rowHeight}${isPlaying ? " playing" : ""}${
-                  drag?.fromIdx === idx ? " dragging-source" : ""
-                }`}
+                  ctxIdx === idx ? " ctx-target" : ""
+                }${drag?.fromIdx === idx ? " dragging-source" : ""}`}
                 onPointerDown={(e) => handleRowPointerDown(e, idx, tr)}
                 onClick={() => {
                   if (suppressNextClickRef.current) {
@@ -570,7 +578,7 @@ export function PlaylistView({ store, onContextMenu, onEditTrackTags }: Playlist
                     }
                   }
                 }}
-                onContextMenu={(e) => openTrackMenu(e, tr)}
+                onContextMenu={(e) => openTrackMenu(e, tr, idx)}
               >
                 {/* Left actions: [×] [♥] before cover */}
                 <div className="track-actions-left">

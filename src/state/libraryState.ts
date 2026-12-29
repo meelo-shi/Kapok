@@ -22,6 +22,25 @@ import {
 
 export const STORAGE_KEY = "kapok.state.v1";
 const LEGACY_STORAGE_KEY = "zeotrope.state.v1";
+export const MAX_COLLECTION_DEPTH = 3;
+
+/** Flattens a nested collection tree into display-labeled entries (`Parent / Child`) for menus. */
+export function flattenCollections(
+  list: Collection[],
+  prefix = "",
+  depth = 0,
+): Array<{ id: string; label: string; depth: number }> {
+  if (depth >= MAX_COLLECTION_DEPTH) return [];
+  const out: Array<{ id: string; label: string; depth: number }> = [];
+  for (const col of list) {
+    const label = prefix ? `${prefix} / ${col.name}` : col.name;
+    out.push({ id: col.id, label, depth });
+    if (col.children && col.children.length > 0 && depth + 1 < MAX_COLLECTION_DEPTH) {
+      out.push(...flattenCollections(col.children, label, depth + 1));
+    }
+  }
+  return out;
+}
 
 export interface PersistedState {
   settings: AppSettings;
@@ -172,7 +191,7 @@ function defaultSettings(): AppSettings {
     lang: detectDefaultLang(),
     waveformEnabled: true,
     closeToTray: true,
-    playlistViewMode: "list",
+    playlistViewMode: "gallery",
     rowWidth: "full",
     rowHeight: "medium",
     enabledTags: [...DEFAULT_TRACK_TAGS],
@@ -538,18 +557,24 @@ export function parsePersistedState(raw: string, resumeRaw?: string | null): Per
           ),
         )
       : [];
-    const collections: Collection[] = Array.isArray(parsed.collections)
-      ? parsed.collections
-          .filter((c): c is Collection => !!c && typeof c.id === "string" && typeof c.name === "string")
-          .map((c) => ({
+    const parseCollections = (raw: unknown, depth = 0): Collection[] => {
+      if (!Array.isArray(raw) || depth >= MAX_COLLECTION_DEPTH) return [];
+      return raw
+        .filter((c): c is Collection => !!c && typeof c.id === "string" && typeof c.name === "string")
+        .map((c) => {
+          const kids = depth + 1 < MAX_COLLECTION_DEPTH ? parseCollections(c.children, depth + 1) : [];
+          return {
             id: c.id,
             name: c.name.trim() || "Collection",
             trackIds: Array.isArray(c.trackIds)
               ? Array.from(new Set(c.trackIds.filter((tid): tid is string => typeof tid === "string" && !!tracks[tid])))
               : [],
             coverPath: typeof c.coverPath === "string" && c.coverPath.trim() ? c.coverPath : undefined,
-          }))
-      : [];
+            ...(kids.length > 0 ? { children: kids } : {}),
+          };
+        });
+    };
+    const collections: Collection[] = parseCollections(parsed.collections);
     return {
       settings: mergedSettings,
       tracks,

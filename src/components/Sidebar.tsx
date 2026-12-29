@@ -20,8 +20,13 @@ import {
   IconTag,
   IconTrash,
 } from "../theme/icons";
-import type { ContextMenuEntry, Track } from "../types/player";
-import { collectFolderTrackIds, type PlayerStore } from "../state/useStore";
+import type { Collection, ContextMenuEntry, Track } from "../types/player";
+import {
+  collectFolderTrackIds,
+  flattenCollections,
+  MAX_COLLECTION_DEPTH,
+  type PlayerStore,
+} from "../state/useStore";
 
 function onActivateKey(action: () => void) {
   return (e: KeyboardEvent) => {
@@ -61,7 +66,7 @@ export function Sidebar({ store, onContextMenu, onEditTrackTags }: SidebarProps)
   const [allExpanded, setAllExpanded] = useState(false);
   const [expandedCollections, setExpandedCollections] = useState<Set<string>>(() => new Set());
   const [expandedTags, setExpandedTags] = useState<Set<string>>(() => new Set());
-  const [creatingCollection, setCreatingCollection] = useState(false);
+  const [creatingCollectionParentId, setCreatingCollectionParentId] = useState<string | null | undefined>(undefined);
   const [renamingCollectionId, setRenamingCollectionId] = useState<string | null>(null);
   const [colDraft, setColDraft] = useState("");
   const [creatingTag, setCreatingTag] = useState(false);
@@ -89,19 +94,32 @@ export function Sidebar({ store, onContextMenu, onEditTrackTags }: SidebarProps)
   const trackDragCleanupRef = useRef<(() => void) | null>(null);
   const tagRowRefs = useRef<(HTMLDivElement | null)[]>([]);
   const suppressTagClickRef = useRef(false);
+  const colCreateCommittedRef = useRef(false);
 
   useEffect(() => {
     if (searchOpen) searchInputRef.current?.focus();
   }, [searchOpen]);
 
   useEffect(() => {
-    if (creatingCollection || renamingCollectionId) {
+    const onFocusSearch = () => {
+      setSearchOpen(true);
+      window.setTimeout(() => {
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      }, 20);
+    };
+    window.addEventListener("kapok://focus-search", onFocusSearch);
+    return () => window.removeEventListener("kapok://focus-search", onFocusSearch);
+  }, []);
+
+  useEffect(() => {
+    if (creatingCollectionParentId !== undefined || renamingCollectionId) {
       window.setTimeout(() => {
         colInputRef.current?.focus();
         colInputRef.current?.select();
       }, 10);
     }
-  }, [creatingCollection, renamingCollectionId]);
+  }, [creatingCollectionParentId, renamingCollectionId]);
 
   useEffect(() => {
     if (creatingTag) {
@@ -220,10 +238,19 @@ export function Sidebar({ store, onContextMenu, onEditTrackTags }: SidebarProps)
   };
 
   const commitCollectionCreate = () => {
+    if (colCreateCommittedRef.current) return;
+    colCreateCommittedRef.current = true;
     const name = colDraft.trim();
-    setCreatingCollection(false);
+    const parentId = creatingCollectionParentId;
+    setCreatingCollectionParentId(undefined);
     setColDraft("");
-    if (name) store.createCollection(name);
+    if (name) store.createCollection(name, [], parentId ?? undefined);
+  };
+
+  const beginCollectionCreate = (parentId: string | null) => {
+    colCreateCommittedRef.current = false;
+    setColDraft("");
+    setCreatingCollectionParentId(parentId);
   };
 
   const commitCollectionRename = () => {
@@ -342,10 +369,7 @@ export function Sidebar({ store, onContextMenu, onEditTrackTags }: SidebarProps)
         id: "new-col",
         label: t(lang, "collectionNew"),
         icon: <IconFolderOutline size={15} />,
-        onClick: () => {
-          setColDraft("");
-          setCreatingCollection(true);
-        },
+        onClick: () => beginCollectionCreate(null),
       },
       {
         id: "add-folder",
@@ -434,14 +458,15 @@ export function Sidebar({ store, onContextMenu, onEditTrackTags }: SidebarProps)
     const tr = tracks[id];
     const items: ContextMenuEntry[] = [];
     if (tr) {
-      if (collections.length > 0) {
+      const flatCols = flattenCollections(collections);
+      if (flatCols.length > 0) {
         items.push({
           id: "add-to-col",
           label: t(lang, "menuAddToCollection"),
           icon: <IconFolderOutline size={14} />,
-          children: collections.map((col) => ({
+          children: flatCols.map((col) => ({
             id: `add_col_${col.id}`,
-            label: col.name,
+            label: col.label,
             onClick: () => store.addTracksToCollection(col.id, [tr.id]),
           })),
         });
@@ -780,166 +805,236 @@ export function Sidebar({ store, onContextMenu, onEditTrackTags }: SidebarProps)
                 title={t(lang, "collectionNew")}
                 onClick={() => {
                   setColDraft("");
-                  setCreatingCollection(true);
+                  setCreatingCollectionParentId(null);
                 }}
               >
                 <IconPlus size={12} />
               </button>
             </div>
 
-            {collections.map((col) => {
-              const validIds = col.trackIds.filter((id) => tracks[id] && matchTrack(tracks[id]));
-              if (hasQuery && validIds.length === 0 && !col.name.toLowerCase().includes(query)) return null;
-              const isOpen = hasQuery || expandedCollections.has(col.id);
-              const isRenaming = renamingCollectionId === col.id;
-              const isDropHot = trackDrag?.hoverColId === col.id;
-              return (
-                <div
-                  key={col.id}
-                  data-collection-id={col.id}
-                  className={isDropHot ? "sidebar-tag-group-wrap drop-hot" : undefined}
-                >
+            {(() => {
+              const collectColTrackIds = (c: Collection): string[] => {
+                const seen = new Set<string>();
+                const out: string[] = [];
+                const walk = (node: Collection) => {
+                  for (const id of node.trackIds) {
+                    if (tracks[id] && !seen.has(id)) {
+                      seen.add(id);
+                      out.push(id);
+                    }
+                  }
+                  if (node.children) {
+                    for (const child of node.children) walk(child);
+                  }
+                };
+                walk(c);
+                return out;
+              };
+
+              const hasMatchingColName = (c: Collection): boolean => {
+                if (c.name.toLowerCase().includes(query)) return true;
+                return (c.children ?? []).some(hasMatchingColName);
+              };
+
+              const renderCollectionNode = (col: Collection, depth: number) => {
+                const directIds = col.trackIds.filter((id) => tracks[id] && matchTrack(tracks[id]));
+                const allIds = collectColTrackIds(col).filter((id) => matchTrack(tracks[id]));
+                const kids = depth + 1 < MAX_COLLECTION_DEPTH ? (col.children ?? []) : [];
+                if (hasQuery && allIds.length === 0 && !hasMatchingColName(col)) return null;
+                const isOpen = hasQuery || expandedCollections.has(col.id);
+                const isRenaming = renamingCollectionId === col.id;
+                const isDropHot = trackDrag?.hoverColId === col.id;
+                const isCreatingChild =
+                  depth + 1 < MAX_COLLECTION_DEPTH && creatingCollectionParentId === col.id;
+                return (
                   <div
-                    className={`sidebar-row folder${isOpen ? " open" : ""}`}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => {
-                      if (!isRenaming) toggleCollectionExpanded(col.id);
-                    }}
-                    onKeyDown={onActivateKey(() => {
-                      if (!isRenaming) toggleCollectionExpanded(col.id);
-                    })}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      const entries: ContextMenuEntry[] = [];
-                      if (validIds.length > 0) {
+                    key={col.id}
+                    data-collection-id={col.id}
+                    className={isDropHot ? "sidebar-tag-group-wrap drop-hot" : undefined}
+                    style={depth > 0 ? { paddingLeft: 14 } : undefined}
+                  >
+                    <div
+                      className={`sidebar-row folder${isOpen ? " open" : ""}`}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => {
+                        if (!isRenaming) toggleCollectionExpanded(col.id);
+                      }}
+                      onKeyDown={onActivateKey(() => {
+                        if (!isRenaming) toggleCollectionExpanded(col.id);
+                      })}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const entries: ContextMenuEntry[] = [];
+                        if (allIds.length > 0) {
+                          entries.push(
+                            {
+                              id: "play",
+                              label: t(lang, "tipReplacePlay"),
+                              icon: <IconReplacePlay size={14} />,
+                              onClick: () => store.replaceAndPlay(allIds, 0),
+                            },
+                            {
+                              id: "append",
+                              label: t(lang, "tipAppend"),
+                              icon: <IconPlus size={14} />,
+                              onClick: () => store.appendToActivePlaylist(allIds),
+                            },
+                          );
+                        }
+                        if (depth + 1 < MAX_COLLECTION_DEPTH) {
+                          entries.push({
+                            id: "new-sub-col",
+                            label: t(lang, "collectionNewSub"),
+                            icon: <IconPlus size={14} />,
+                            separatorBefore: entries.length > 0,
+                            onClick: () => {
+                              setExpandedCollections((prev) => new Set(prev).add(col.id));
+                              beginCollectionCreate(col.id);
+                            },
+                          });
+                        }
                         entries.push(
                           {
-                            id: "play",
-                            label: t(lang, "tipReplacePlay"),
-                            icon: <IconReplacePlay size={14} />,
-                            onClick: () => store.replaceAndPlay(validIds, 0),
+                            id: "import-folder",
+                            label: t(lang, "menuAddFolder"),
+                            icon: <IconFolderOutline size={14} />,
+                            separatorBefore: entries.length > 0 && depth + 1 >= MAX_COLLECTION_DEPTH,
+                            onClick: () => void store.importFoldersToCollection(col.id),
                           },
                           {
-                            id: "append",
-                            label: t(lang, "tipAppend"),
-                            icon: <IconPlus size={14} />,
-                            onClick: () => store.appendToActivePlaylist(validIds),
+                            id: "import-files",
+                            label: t(lang, "menuAddFiles"),
+                            icon: <IconMusicNote size={14} />,
+                            onClick: () => void store.importFilesToCollection(col.id),
+                          },
+                          {
+                            id: "set-cover",
+                            label: t(lang, "collectionSetCover"),
+                            icon: <IconImage size={14} />,
+                            onClick: () => void store.setCollectionCover(col.id),
                           },
                         );
-                      }
-                      entries.push(
-                        {
-                          id: "import-folder",
-                          label: t(lang, "menuAddFolder"),
-                          icon: <IconFolderOutline size={14} />,
-                          separatorBefore: entries.length > 0,
-                          onClick: () => void store.importFoldersToCollection(col.id),
-                        },
-                        {
-                          id: "import-files",
-                          label: t(lang, "menuAddFiles"),
-                          icon: <IconMusicNote size={14} />,
-                          onClick: () => void store.importFilesToCollection(col.id),
-                        },
-                        {
-                          id: "set-cover",
-                          label: t(lang, "collectionSetCover"),
-                          icon: <IconImage size={14} />,
-                          onClick: () => void store.setCollectionCover(col.id),
-                        },
-                      );
-                      if (col.coverPath) {
-                        entries.push({
-                          id: "clear-cover",
-                          label: t(lang, "collectionClearCover"),
-                          icon: <IconTrash size={14} />,
-                          onClick: () => store.clearCollectionCover(col.id),
-                        });
-                      }
-                      entries.push(
-                        {
-                          id: "rename",
-                          label: t(lang, "plRename"),
-                          icon: <IconEdit size={14} />,
-                          onClick: () => {
-                            setColDraft(col.name);
-                            setRenamingCollectionId(col.id);
+                        if (col.coverPath) {
+                          entries.push({
+                            id: "clear-cover",
+                            label: t(lang, "collectionClearCover"),
+                            icon: <IconTrash size={14} />,
+                            onClick: () => store.clearCollectionCover(col.id),
+                          });
+                        }
+                        entries.push(
+                          {
+                            id: "rename",
+                            label: t(lang, "plRename"),
+                            icon: <IconEdit size={14} />,
+                            onClick: () => {
+                              setColDraft(col.name);
+                              setRenamingCollectionId(col.id);
+                            },
                           },
-                        },
-                        {
-                          id: "delete",
-                          label: t(lang, "collectionDelete"),
-                          icon: <IconTrash size={14} />,
-                          danger: true,
-                          separatorBefore: true,
-                          onClick: () => store.deleteCollection(col.id),
-                        },
-                      );
-                      onContextMenu(e.clientX, e.clientY, entries);
-                    }}
-                  >
-                    <div className="folder-badge" style={{ overflow: "hidden" }}>
-                      {col.coverUrl ? (
-                        <img
-                          src={col.coverUrl}
-                          alt={col.name}
-                          style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                          {
+                            id: "delete",
+                            label: t(lang, "collectionDelete"),
+                            icon: <IconTrash size={14} />,
+                            danger: true,
+                            separatorBefore: true,
+                            onClick: () => store.deleteCollection(col.id),
+                          },
+                        );
+                        onContextMenu(e.clientX, e.clientY, entries);
+                      }}
+                    >
+                      <div className="folder-badge" style={{ overflow: "hidden" }}>
+                        {col.coverUrl ? (
+                          <img
+                            src={col.coverUrl}
+                            alt={col.name}
+                            style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                          />
+                        ) : (
+                          <IconFolderOutline size={17} />
+                        )}
+                      </div>
+                      {isRenaming ? (
+                        <input
+                          ref={colInputRef}
+                          className="sidebar-inline-input"
+                          value={colDraft}
+                          onChange={(e) => setColDraft(e.target.value)}
+                          onBlur={commitCollectionRename}
+                          onClick={(e) => e.stopPropagation()}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              commitCollectionRename();
+                            } else if (e.key === "Escape") {
+                              e.preventDefault();
+                              setRenamingCollectionId(null);
+                              setColDraft("");
+                            }
+                          }}
                         />
                       ) : (
-                        <IconFolderOutline size={17} />
+                        <>
+                          <div className="sidebar-row-text">
+                            <span className="sidebar-row-title">{col.name}</span>
+                            <span className="sidebar-row-sub">{formatTrackCount(lang, allIds.length)}</span>
+                          </div>
+                          {allIds.length > 0 && renderAppendAction(allIds)}
+                        </>
                       )}
                     </div>
-                    {isRenaming ? (
-                      <input
-                        ref={colInputRef}
-                        className="sidebar-inline-input"
-                        value={colDraft}
-                        onChange={(e) => setColDraft(e.target.value)}
-                        onBlur={commitCollectionRename}
-                        onClick={(e) => e.stopPropagation()}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            commitCollectionRename();
-                          } else if (e.key === "Escape") {
-                            e.preventDefault();
-                            setRenamingCollectionId(null);
-                            setColDraft("");
-                          }
-                        }}
-                      />
-                    ) : (
-                      <>
-                        <div className="sidebar-row-text">
-                          <span className="sidebar-row-title">{col.name}</span>
-                          <span className="sidebar-row-sub">{formatTrackCount(lang, validIds.length)}</span>
-                        </div>
-                        {validIds.length > 0 && renderAppendAction(validIds)}
-                      </>
+
+                    {(isOpen || isCreatingChild) && (kids.length > 0 || directIds.length > 0 || isCreatingChild) && (
+                      <div className="sidebar-children">
+                        {kids.map((child) => renderCollectionNode(child, depth + 1))}
+                        {isCreatingChild && (
+                          <div className="sidebar-row tag-row" style={{ paddingLeft: 14 }}>
+                            <span className="sidebar-tag-icon">
+                              <IconFolderOutline size={14} />
+                            </span>
+                            <input
+                              ref={colInputRef}
+                              className="sidebar-inline-input"
+                              value={colDraft}
+                              placeholder={t(lang, "collectionNewSub")}
+                              onChange={(e) => setColDraft(e.target.value)}
+                              onBlur={commitCollectionCreate}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  commitCollectionCreate();
+                                } else if (e.key === "Escape") {
+                                  e.preventDefault();
+                                  setCreatingCollectionParentId(undefined);
+                                  setColDraft("");
+                                }
+                              }}
+                            />
+                          </div>
+                        )}
+                        {directIds.map((id) =>
+                          renderTrackRow(`col_${col.id}_${id}`, id, allIds, {
+                            id: "rm-col",
+                            label: t(lang, "menuRemoveFromLib"),
+                            icon: <IconTrash size={14} />,
+                            danger: true,
+                            separatorBefore: true,
+                            onClick: () => store.removeTrackFromCollection(col.id, id),
+                          }),
+                        )}
+                      </div>
                     )}
                   </div>
+                );
+              };
 
-                  {isOpen && validIds.length > 0 && (
-                    <div className="sidebar-children">
-                      {validIds.map((id) =>
-                        renderTrackRow(`col_${col.id}_${id}`, id, validIds, {
-                          id: "rm-col",
-                          label: t(lang, "menuRemoveFromLib"),
-                          icon: <IconTrash size={14} />,
-                          danger: true,
-                          separatorBefore: true,
-                          onClick: () => store.removeTrackFromCollection(col.id, id),
-                        }),
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+              return collections.map((col) => renderCollectionNode(col, 0));
+            })()}
 
-            {creatingCollection && (
+            {creatingCollectionParentId === null && (
               <div className="sidebar-row tag-row">
                 <span className="sidebar-tag-icon">
                   <IconFolderOutline size={14} />
@@ -957,7 +1052,7 @@ export function Sidebar({ store, onContextMenu, onEditTrackTags }: SidebarProps)
                       commitCollectionCreate();
                     } else if (e.key === "Escape") {
                       e.preventDefault();
-                      setCreatingCollection(false);
+                      setCreatingCollectionParentId(undefined);
                       setColDraft("");
                     }
                   }}

@@ -4,7 +4,7 @@
  * listeners.
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { isTauri, winStartDragging, winToggleMaximize } from "./lib/tauri";
+import { isTauri, winClose, winStartDragging, winToggleMaximize } from "./lib/tauri";
 import { t } from "./theme/i18n";
 import { IconSidebarToggle } from "./theme/icons";
 import type { ContextMenuEntry, Track } from "./types/player";
@@ -67,16 +67,50 @@ export function App() {
           target.tagName === "TEXTAREA" ||
           target.tagName === "SELECT" ||
           target.isContentEditable);
-      if (e.key === "Escape" && !popupOpenRef.current && s.nowPlayingOpen) {
+      if (!popupOpenRef.current && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (s.settings.sidebarCollapsed) s.setSidebarCollapsed(false);
+        window.dispatchEvent(new CustomEvent("kapok://focus-search"));
+        return;
+      }
+      if (!popupOpenRef.current && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "t") {
+        e.preventDefault();
+        s.createPlaylist();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "w") {
+        e.preventDefault();
+        void winClose();
+        return;
+      }
+      if (!popupOpenRef.current && e.ctrlKey && e.key === "Tab") {
+        e.preventDefault();
+        const pls = s.playlists;
+        if (pls.length > 1) {
+          const curIdx = pls.findIndex((p) => p.id === s.activePlaylistId);
+          const delta = e.shiftKey ? -1 : 1;
+          const nextIdx = ((curIdx >= 0 ? curIdx : 0) + delta + pls.length) % pls.length;
+          s.setActivePlaylistId(pls[nextIdx].id);
+        }
+        return;
+      }
+      if (!inEditable && e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey && !popupOpenRef.current) {
+        e.preventDefault();
+        s.setSidebarCollapsed(!s.settings.sidebarCollapsed);
+        return;
+      }
+      if ((e.key === "Escape" || (!inEditable && e.key === "ArrowDown")) && !popupOpenRef.current && s.nowPlayingOpen) {
+        e.preventDefault();
         s.setNowPlayingOpen(false);
         return;
       }
-      if (!inEditable && s.nowPlayingOpen && e.key === "ArrowLeft") {
+      const inSlider = !!target?.closest("[role='slider']");
+      if (!inEditable && !inSlider && !popupOpenRef.current && e.key === "ArrowLeft") {
         e.preventDefault();
         s.stepTrack(-1);
         return;
       }
-      if (!inEditable && s.nowPlayingOpen && e.key === "ArrowRight") {
+      if (!inEditable && !inSlider && !popupOpenRef.current && e.key === "ArrowRight") {
         e.preventDefault();
         s.stepTrack(1);
         return;
@@ -207,6 +241,7 @@ export function App() {
 
             <PlaylistView
               store={store}
+              ctxMenuOpen={!!ctxMenu}
               onContextMenu={openContextMenu}
               onEditTrackTags={openTagEditor}
             />

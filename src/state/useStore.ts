@@ -41,12 +41,14 @@ import {
   type UiScale,
 } from "../types/player";
 import {
+  MAX_COLLECTION_DEPTH,
   STORAGE_KEY,
   buildFolderGroup,
   collectAllFolderIds,
   collectFolderTrackIds,
   collectReferencedTrackIds,
   collectRemovedFolderIds,
+  flattenCollections,
   indexFoldersByPath,
   loadInitialState,
   makeId,
@@ -70,7 +72,7 @@ export interface ToastNotice {
   kind: "info" | "error";
 }
 
-export { collectFolderTrackIds };
+export { collectFolderTrackIds, flattenCollections, MAX_COLLECTION_DEPTH };
 
 export function usePlayerStore() {
   const initial = useMemo(() => loadInitialState(), []);
@@ -231,7 +233,12 @@ export function usePlayerStore() {
       customLyrics: cur.customLyrics,
       trackTags: cur.trackTags,
       tagOrder: cur.tagOrder,
-      collections: cur.collections.map(({ coverUrl: _omit, ...rest }) => rest),
+      collections: (function stripCols(list: Collection[]): Collection[] {
+        return list.map(({ coverUrl: _omit, children, ...rest }) => ({
+          ...rest,
+          ...(children && children.length > 0 ? { children: stripCols(children) } : {}),
+        }));
+      })(cur.collections),
       savedAt: nextPersistTs(),
     };
   }, [buildResumeSnapshot, nextPersistTs]);
@@ -614,12 +621,20 @@ export function usePlayerStore() {
       });
       setCollections((prev) => {
         let changed = false;
-        const next = prev.map((col) => {
-          const filtered = col.trackIds.filter((id) => keepTracks.has(id));
-          if (filtered.length === col.trackIds.length) return col;
-          changed = true;
-          return { ...col, trackIds: filtered };
-        });
+        const pruneCols = (list: Collection[]): Collection[] =>
+          list.map((col) => {
+            const filtered = col.trackIds.filter((id) => keepTracks.has(id));
+            const nextKids = col.children ? pruneCols(col.children) : undefined;
+            const kidsChanged = nextKids !== col.children;
+            if (filtered.length === col.trackIds.length && !kidsChanged) return col;
+            changed = true;
+            return {
+              ...col,
+              trackIds: filtered,
+              ...(nextKids ? { children: nextKids } : {}),
+            };
+          });
+        const next = pruneCols(prev);
         return changed ? next : prev;
       });
     },
@@ -1547,13 +1562,15 @@ export function usePlayerStore() {
         setCustomLyrics(activeData.customLyrics ?? {});
         setTrackTags(activeData.trackTags ?? {});
         setTagOrder(activeData.tagOrder ?? []);
-        const hydratedCols = await Promise.all(
-          (activeData.collections ?? []).map(async (c) => ({
-            ...c,
-            coverUrl: c.coverPath ? await toAssetUrl(c.coverPath) : undefined,
-          })),
-        );
-        setCollections(hydratedCols);
+        const hydrateCols = async (list: Collection[]): Promise<Collection[]> =>
+          Promise.all(
+            list.map(async (c) => ({
+              ...c,
+              coverUrl: c.coverPath ? await toAssetUrl(c.coverPath) : undefined,
+              ...(c.children && c.children.length > 0 ? { children: await hydrateCols(c.children) } : {}),
+            })),
+          );
+        setCollections(await hydrateCols(activeData.collections ?? []));
         setPlayback(nextPlayback);
         hydratedRef.current = true;
       } else {
@@ -1756,28 +1773,51 @@ export function usePlayerStore() {
     setActiveTagFilter((cur) => (cur === tag ? null : cur));
   }, []);
 
-  const createCollection = useCallback((name: string, initialTrackIds: string[] = []) => {
-    const clean = name.trim();
-    if (!clean) return;
-    const id = makeId("col");
-    const uniqueIds = Array.from(new Set(initialTrackIds));
-    setCollections((prev) => [...prev, { id, name: clean, trackIds: uniqueIds }]);
-  }, []);
+  const mapCols = (list: Collection[], fn: (c: Collection, depth: number) => Collection, depth = 0): Collection[] =>
+    list.map((c) => {
+      const next = fn(c, depth);
+      return next.children ? { ...next, children: mapCols(next.children, fn, depth + 1) } : next;
+    });
+
+  const filterCols = (list: Collection[], pred: (c: Collection) => boolean): Collection[] =>
+    list
+      .filter(pred)
+      .map((c) => (c.children ? { ...c, children: filterCols(c.children, pred) } : c));
+
+  const createCollection = useCallback(
+    (name: string, initialTrackIds: string[] = [], parentId?: string) => {
+      const clean = name.trim();
+      if (!clean) return;
+      const node: Collection = { id: makeId("col"), name: clean, trackIds: Array.from(new Set(initialTrackIds)) };
+      if (!parentId) {
+        setCollections((prev) => [...prev, node]);
+      } else {
+        setCollections((prev) =>
+          mapCols(prev, (c, depth) =>
+            c.id === parentId && depth + 1 < MAX_COLLECTION_DEPTH
+              ? { ...c, children: [...(c.children ?? []), node] }
+              : c,
+          ),
+        );
+      }
+    },
+    [],
+  );
 
   const renameCollection = useCallback((id: string, name: string) => {
     const clean = name.trim();
     if (!clean) return;
-    setCollections((prev) => prev.map((c) => (c.id === id ? { ...c, name: clean } : c)));
+    setCollections((prev) => mapCols(prev, (c) => (c.id === id ? { ...c, name: clean } : c)));
   }, []);
 
   const deleteCollection = useCallback((id: string) => {
-    setCollections((prev) => prev.filter((c) => c.id !== id));
+    setCollections((prev) => filterCols(prev, (c) => c.id !== id));
   }, []);
 
   const addTracksToCollection = useCallback((collectionId: string, trackIds: string[]) => {
     if (trackIds.length === 0) return;
     setCollections((prev) =>
-      prev.map((c) => {
+      mapCols(prev, (c) => {
         if (c.id !== collectionId) return c;
         const set = new Set(c.trackIds);
         const next = c.trackIds.slice();
@@ -1794,7 +1834,7 @@ export function usePlayerStore() {
 
   const removeTrackFromCollection = useCallback((collectionId: string, trackId: string) => {
     setCollections((prev) =>
-      prev.map((c) =>
+      mapCols(prev, (c) =>
         c.id === collectionId ? { ...c, trackIds: c.trackIds.filter((tid) => tid !== trackId) } : c,
       ),
     );
@@ -1805,13 +1845,13 @@ export function usePlayerStore() {
     if (!picked) return;
     const url = await toAssetUrl(picked);
     setCollections((prev) =>
-      prev.map((c) => (c.id === collectionId ? { ...c, coverPath: picked, coverUrl: url } : c)),
+      mapCols(prev, (c) => (c.id === collectionId ? { ...c, coverPath: picked, coverUrl: url } : c)),
     );
   }, []);
 
   const clearCollectionCover = useCallback((collectionId: string) => {
     setCollections((prev) =>
-      prev.map((c) => (c.id === collectionId ? { ...c, coverPath: undefined, coverUrl: undefined } : c)),
+      mapCols(prev, (c) => (c.id === collectionId ? { ...c, coverPath: undefined, coverUrl: undefined } : c)),
     );
   }, []);
 

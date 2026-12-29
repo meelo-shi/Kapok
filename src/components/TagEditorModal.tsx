@@ -360,7 +360,10 @@ export function TagEditorModal({
               {t(lang, "customTagsTitle")} ({trackTags.length}/5)
             </span>
             {(() => {
-              const unselectedTags = allLibraryTags.filter((tg) => !trackTags.includes(tg));
+              const draftLower = tagDraft.trim().replace(/^#+/, "").toLowerCase();
+              const unselectedTags = allLibraryTags.filter(
+                (tg) => !trackTags.includes(tg) && (!draftLower || tg.toLowerCase().includes(draftLower)),
+              );
               const atLimit = trackTags.length >= 5;
               const commitNew = () => {
                 const clean = tagDraft.trim().replace(/^#+/, "");

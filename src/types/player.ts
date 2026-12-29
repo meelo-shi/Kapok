@@ -68,6 +68,7 @@ export interface Collection {
   trackIds: string[];
   coverPath?: string;
   coverUrl?: string;
+  children?: Collection[];
 }
 
 export interface LyricLine {

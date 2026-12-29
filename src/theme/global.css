@@ -1700,11 +1700,10 @@ input {
 .now-playing-cover-frame {
   position: relative;
   z-index: 2;
-  width: min(86%, 76vh, 760px);
-  max-width: 86%;
-  max-height: 86%;
+  max-width: min(76%, 680px);
+  max-height: 78%;
   aspect-ratio: 1 / 1;
-  border-radius: 14px;
+  border-radius: 12px;
   overflow: hidden;
   box-shadow: var(--shadow-strong);
   background: var(--cover-placeholder-bg);
@@ -2500,6 +2499,8 @@ input {
   flex-wrap: wrap;
   gap: 6px;
   padding-top: 6px;
+  max-height: 86px;
+  overflow-y: auto;
   border-top: 1px solid var(--divider);
 }
 .visual-tags-pool .custom-tag-chip:disabled {
@@ -2542,4 +2543,12 @@ input {
   outline: 1.5px dashed var(--accent) !important;
   outline-offset: -1.5px;
   border-radius: 8px;
+}
+
+/* Subtle gray highlight on right-clicked playlist row / gallery card */
+.track-row.ctx-target,
+.gallery-card.ctx-target {
+  background: var(--bg-hover) !important;
+  outline: 1px solid var(--border-strong);
+  outline-offset: -1px;
 }
