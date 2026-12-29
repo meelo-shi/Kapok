@@ -2,7 +2,7 @@
  * @file Full-body Now Playing detail overlay pairing ambient-blurred cover art with
  * auto-scrolling synced lyrics, cover-wheel navigation, and horizontal track slides.
  */
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { winStartDragging, winToggleMaximize } from "../lib/tauri";
 import { t, type Lang } from "../theme/i18n";
 import {
@@ -30,13 +30,12 @@ interface SlideTransitionState {
   progress: number; // 0 -> 1
 }
 
-const SLIDE_DURATION_MS = 420;
+const SLIDE_DURATION_MS = 680;
 const CLOSE_UNMOUNT_MS = 260;
-const SLIDE_GAP_PX = 24;
 
-function easeOutCubic(p: number): number {
+function easeOutQuart(p: number): number {
   const c = Math.max(0, Math.min(1, p));
-  return 1 - Math.pow(1 - c, 3);
+  return 1 - Math.pow(1 - c, 4);
 }
 
 interface LyricsPaneProps {
@@ -317,8 +316,6 @@ export function NowPlayingView({
     (playback.currentPlaylistId && playlists.find((p) => p.id === playback.currentPlaylistId)) ||
     activePlaylist;
   const canNavigate = playingPlaylist.trackIds.length > 1;
-  const stageW = stageRef.current?.clientWidth || window.innerWidth;
-  const spanPx = stageW + SLIDE_GAP_PX;
 
   const handleCoverWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (!canNavigate) return;
@@ -334,32 +331,8 @@ export function NowPlayingView({
     lyrics,
   };
 
-  const eased = slide ? easeOutCubic(slide.progress) : 1;
-  const shiftPx = slide ? eased * spanPx * slide.dir : 0;
-
-  const framesToRender = slide
-    ? [
-        {
-          frame: slide.outgoing,
-          isCurrent: false,
-          style: { transform: `translate3d(${-shiftPx}px, 0, 0)` } as CSSProperties,
-          onWheel: undefined,
-        },
-        {
-          frame: slide.incoming,
-          isCurrent: true,
-          style: { transform: `translate3d(${slide.dir * spanPx - shiftPx}px, 0, 0)` } as CSSProperties,
-          onWheel: handleCoverWheel,
-        },
-      ]
-    : [
-        {
-          frame: currentFrameData,
-          isCurrent: true,
-          style: undefined,
-          onWheel: handleCoverWheel,
-        },
-      ];
+  const eased = slide ? easeOutQuart(slide.progress) : 1;
+  const incomingPct = slide ? (1 - eased) * 100 * slide.dir : 0;
 
   return (
     <div
@@ -400,22 +373,50 @@ export function NowPlayingView({
       </div>
 
       <div className="now-playing-stage now-playing-split">
-        {/* Left ~74%: ONLY the cover art slides horizontally */}
+        {/* Left ~74%: Cover frame with in-frame book-page slide-over */}
         <div ref={stageRef} className="now-playing-art-pane" onWheel={handleCoverWheel}>
-          {framesToRender.map((item) => {
-            const tr = item.frame.track;
-            return (
-              <div key={item.frame.key} className="now-playing-art-slide" style={item.style}>
-                <div className="now-playing-cover-frame">
-                  {tr?.coverUrl ? (
-                    <img src={tr.coverUrl} alt={tr.title} />
+          <div className="now-playing-cover-frame">
+            {slide ? (
+              <>
+                <div
+                  key={`out_${slide.outgoing.key}`}
+                  className="now-playing-cover-layer"
+                  style={{
+                    zIndex: 1,
+                    opacity: 1 - eased * 0.35,
+                  }}
+                >
+                  {slide.outgoing.track?.coverUrl ? (
+                    <img src={slide.outgoing.track.coverUrl} alt={slide.outgoing.track.title} />
                   ) : (
                     <IconDiscPlaceholder size={112} />
                   )}
                 </div>
+                <div
+                  key={`in_${slide.incoming.key}`}
+                  className="now-playing-cover-layer incoming"
+                  style={{
+                    zIndex: 2,
+                    transform: `translate3d(${incomingPct}%, 0, 0)`,
+                  }}
+                >
+                  {slide.incoming.track?.coverUrl ? (
+                    <img src={slide.incoming.track.coverUrl} alt={slide.incoming.track.title} />
+                  ) : (
+                    <IconDiscPlaceholder size={112} />
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="now-playing-cover-layer" style={{ zIndex: 1 }}>
+                {currentFrameData.track?.coverUrl ? (
+                  <img src={currentFrameData.track.coverUrl} alt={currentFrameData.track.title} />
+                ) : (
+                  <IconDiscPlaceholder size={112} />
+                )}
               </div>
-            );
-          })}
+            )}
+          </div>
 
           {canNavigate && (
             <>
