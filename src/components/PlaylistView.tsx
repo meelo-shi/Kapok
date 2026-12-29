@@ -17,7 +17,6 @@ import {
   IconHeart,
   IconMusicNote,
   IconPlus,
-  IconSpectrum,
   IconTrash,
 } from "../theme/icons";
 import type { ContextMenuEntry, Track } from "../types/player";
@@ -27,7 +26,6 @@ interface PlaylistViewProps {
   store: PlayerStore;
   onContextMenu: (x: number, y: number, entries: ContextMenuEntry[]) => void;
   onEditTrackTags: (track: Track) => void;
-  onOpenSpectrogram: (track: Track) => void;
 }
 
 interface DragState {
@@ -43,7 +41,7 @@ interface DragState {
   track: Track;
 }
 
-export function PlaylistView({ store, onContextMenu, onEditTrackTags, onOpenSpectrogram }: PlaylistViewProps) {
+export function PlaylistView({ store, onContextMenu, onEditTrackTags }: PlaylistViewProps) {
   const { activePlaylist, playlists, tracks, settings, playback, favoriteTrackIds } = store;
   const lang = settings.lang;
   const isGallery = settings.playlistViewMode === "gallery";
@@ -239,16 +237,33 @@ export function PlaylistView({ store, onContextMenu, onEditTrackTags, onOpenSpec
       if (!cand) return;
       lastClientX = ev.clientX;
       lastClientY = ev.clientY;
-      const dist = isGallery
-        ? Math.hypot(ev.clientX - cand.startX, ev.clientY - cand.startY)
-        : Math.abs(ev.clientY - cand.startY);
+      const dist = Math.hypot(ev.clientX - cand.startX, ev.clientY - cand.startY);
       if (!cand.active && dist >= 6) {
         cand.active = true;
         suppressNextClickRef.current = true;
+        document.body.style.cursor = "grabbing";
       }
       if (!cand.active) return;
 
+      const elUnder = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
+      const extTarget = elUnder?.closest(
+        "[data-collection-id], [data-tag-name], [data-playlist-id], [data-drop-fav]",
+      ) as HTMLElement | null;
+      const isSamePlaylist =
+        extTarget?.hasAttribute("data-playlist-id") &&
+        extTarget.getAttribute("data-playlist-id") === activePlaylist.id;
+      const validExt = extTarget && !isSamePlaylist ? extTarget : null;
+      document.querySelectorAll(".drop-target-hot").forEach((el) => {
+        if (el !== validExt) el.classList.remove("drop-target-hot");
+      });
+      if (validExt && !validExt.classList.contains("drop-target-hot")) {
+        validExt.classList.add("drop-target-hot");
+      }
+
       updateDragOverlay();
+      if (validExt) {
+        setDrag((prev) => (prev ? { ...prev, insertIdx: -1 } : prev));
+      }
 
       const box = containerRef.current?.getBoundingClientRect();
       if (box) {
@@ -275,7 +290,15 @@ export function PlaylistView({ store, onContextMenu, onEditTrackTags, onOpenSpec
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
       dragCleanupRef.current = null;
+      document.body.style.cursor = "";
+      document.querySelectorAll(".drop-target-hot").forEach((el) => el.classList.remove("drop-target-hot"));
       stopAutoScroll();
+    };
+
+    const resetSuppressClick = () => {
+      window.setTimeout(() => {
+        suppressNextClickRef.current = false;
+      }, 0);
     };
 
     const onUp = (ev: PointerEvent) => {
@@ -283,14 +306,34 @@ export function PlaylistView({ store, onContextMenu, onEditTrackTags, onOpenSpec
       const cand = dragCandidateRef.current;
       dragCandidateRef.current = null;
       if (cand?.active) {
-        const { insertIdx } = computeInsertPos(ev.clientX, ev.clientY);
-        store.reorderActivePlaylist(cand.idx, insertIdx);
+        resetSuppressClick();
+        const elUnder = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
+        const extTarget = elUnder?.closest(
+          "[data-collection-id], [data-tag-name], [data-playlist-id], [data-drop-fav]",
+        ) as HTMLElement | null;
+        const colId = extTarget?.getAttribute("data-collection-id");
+        const tagName = extTarget?.getAttribute("data-tag-name");
+        const plId = extTarget?.getAttribute("data-playlist-id");
+        const isFavTarget = extTarget?.hasAttribute("data-drop-fav");
+        if (colId) {
+          store.addTracksToCollection(colId, [cand.track.id]);
+        } else if (tagName) {
+          store.addTrackTag(cand.track.id, tagName);
+        } else if (plId && plId !== activePlaylist.id) {
+          store.appendToPlaylist(plId, [cand.track.id]);
+        } else if (isFavTarget) {
+          if (!favoriteTrackIds.includes(cand.track.id)) store.toggleFavoriteTrack(cand.track.id);
+        } else {
+          const { insertIdx } = computeInsertPos(ev.clientX, ev.clientY);
+          store.reorderActivePlaylist(cand.idx, insertIdx);
+        }
       }
       setDrag(null);
     };
 
     const onCancel = () => {
       cleanup();
+      if (dragCandidateRef.current?.active) resetSuppressClick();
       dragCandidateRef.current = null;
       setDrag(null);
     };
@@ -353,18 +396,24 @@ export function PlaylistView({ store, onContextMenu, onEditTrackTags, onOpenSpec
         })),
       });
     }
+    if (store.collections.length > 0) {
+      items.push({
+        id: "add-to-col",
+        label: t(lang, "menuAddToCollection"),
+        icon: <IconFolderOutline size={14} />,
+        children: store.collections.map((col) => ({
+          id: `add_col_${col.id}`,
+          label: col.name,
+          onClick: () => store.addTracksToCollection(col.id, [tr.id]),
+        })),
+      });
+    }
     items.push({
       id: "edit-tags",
       label: t(lang, "menuEditTags"),
       icon: <IconEdit size={14} />,
       separatorBefore: items.length > 0,
       onClick: () => onEditTrackTags(tr),
-    });
-    items.push({
-      id: "spectrogram",
-      label: t(lang, "menuSpectrogram"),
-      icon: <IconSpectrum size={14} />,
-      onClick: () => onOpenSpectrogram(tr),
     });
     items.push({
       id: "reveal",
@@ -429,7 +478,13 @@ export function PlaylistView({ store, onContextMenu, onEditTrackTags, onOpenSpec
                     suppressNextClickRef.current = false;
                     return;
                   }
-                  if (!drag) store.playTrack(id, { playlistId: activePlaylist.id, index: idx });
+                  if (!drag) {
+                    if (isPlaying) {
+                      store.setNowPlayingOpen(true);
+                    } else {
+                      store.playTrack(id, { playlistId: activePlaylist.id, index: idx });
+                    }
+                  }
                 }}
                 onContextMenu={(e) => openTrackMenu(e, tr)}
               >
@@ -507,7 +562,13 @@ export function PlaylistView({ store, onContextMenu, onEditTrackTags, onOpenSpec
                     suppressNextClickRef.current = false;
                     return;
                   }
-                  if (!drag) store.playTrack(id, { playlistId: activePlaylist.id, index: idx });
+                  if (!drag) {
+                    if (isPlaying) {
+                      store.setNowPlayingOpen(true);
+                    } else {
+                      store.playTrack(id, { playlistId: activePlaylist.id, index: idx });
+                    }
+                  }
                 }}
                 onContextMenu={(e) => openTrackMenu(e, tr)}
               >
@@ -561,10 +622,20 @@ export function PlaylistView({ store, onContextMenu, onEditTrackTags, onOpenSpec
                   <span className="track-artist">{tr.artist}</span>
                 </div>
 
-                {/* Album */}
+                {/* User-defined Track Tags (left side, in insertion order) */}
+                {settings.showCustomTags && (store.trackTags[id]?.length ?? 0) > 0 && (
+                  <div className="track-custom-tags">
+                    {store.trackTags[id].map((tg) => (
+                      <span key={tg} className="track-custom-tag-pill">
+                        {tg}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {/* Track Properties (right side: Album + Audio Info Pills) */}
                 <span className="track-album">{tr.album}</span>
 
-                {/* Dynamic Track Tag Pills */}
                 {pills.length > 0 && (
                   <div className="track-tags">
                     {pills.map((label, pIdx) => (
@@ -586,14 +657,16 @@ export function PlaylistView({ store, onContextMenu, onEditTrackTags, onOpenSpec
       {/* Drag insertion indicator + floating card */}
       {drag && (
         <>
-          <div
-            className={`drag-insert-line${drag.vertical ? " vertical" : ""}`}
-            style={
-              drag.vertical
-                ? { top: drag.lineTop, left: drag.lineLeft, height: drag.lineHeight }
-                : { top: drag.lineTop, left: drag.lineLeft, width: drag.lineWidth }
-            }
-          />
+          {drag.insertIdx >= 0 && (
+            <div
+              className={`drag-insert-line${drag.vertical ? " vertical" : ""}`}
+              style={
+                drag.vertical
+                  ? { top: drag.lineTop, left: drag.lineLeft, height: drag.lineHeight }
+                  : { top: drag.lineTop, left: drag.lineLeft, width: drag.lineWidth }
+              }
+            />
+          )}
           <div
             className="drag-ghost-card"
             style={{ left: drag.clientX, top: drag.clientY }}

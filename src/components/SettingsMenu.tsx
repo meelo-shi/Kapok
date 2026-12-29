@@ -26,7 +26,16 @@ import {
 import { ACCENT_IDS, TAG_KEYS, type AccentId, type TrackTagKey, type UiScale } from "../types/player";
 import type { PlayerStore } from "../state/useStore";
 
-type SubmenuId = "accent" | "background" | "rowWidth" | "rowHeight" | "trackTags" | "uiScale" | null;
+type SubmenuId =
+  | "accent"
+  | "background"
+  | "customCss"
+  | "rowWidth"
+  | "rowHeight"
+  | "trackTags"
+  | "uiScale"
+  | "librarySources"
+  | null;
 
 const ACCENT_META: Record<AccentId, { label: I18nKey; light: string; dark: string }> = {
   orange: { label: "accentOrange", light: "#e88a2e", dark: "#f09336" },
@@ -243,6 +252,12 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
           <span className="accent-dot" style={{ background: activeAccentDot }} />,
         )}
         {renderSubTrigger("background", <IconImage size={15} />, t(lang, "menuBackground"), bgBadge)}
+        {renderSubTrigger(
+          "customCss",
+          <IconPalette size={15} />,
+          t(lang, "menuCustomCss"),
+          settings.customCssEnabled ? t(lang, "customCssOn") : t(lang, "customCssOff"),
+        )}
 
         <div className="menu-sep" />
         <div className="menu-section-label">{t(lang, "secView")}</div>
@@ -274,6 +289,18 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
 
         {renderSubTrigger("rowWidth", <IconRowWidth size={15} />, t(lang, "menuRowWidth"), rowWidthBadge)}
         {renderSubTrigger("rowHeight", <IconRowHeight size={15} />, t(lang, "menuRowHeight"), rowHeightBadge)}
+        <button
+          type="button"
+          className="menu-item"
+          onMouseEnter={scheduleSubClose}
+          onClick={store.toggleShowCustomTags}
+        >
+          <IconTag size={15} />
+          <span className="menu-item-label">{t(lang, "customTagsTitle")}</span>
+          <span className={`switch-pill${settings.showCustomTags ? " on" : ""}`}>
+            <span className="switch-knob" />
+          </span>
+        </button>
         {renderSubTrigger("trackTags", <IconTag size={15} />, t(lang, "menuTrackTags"), tagBadge)}
 
         <div className="menu-sep" />
@@ -378,6 +405,13 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
           <IconRefresh size={15} />
           <span className="menu-item-label">{t(lang, "menuRefresh")}</span>
         </button>
+
+        {renderSubTrigger(
+          "librarySources",
+          <IconFolderOutline size={15} />,
+          t(lang, "menuLibrarySources"),
+          store.folders.length > 0 ? String(store.folders.length) : t(lang, "bgNone"),
+        )}
       </div>
 
       {openSub && (
@@ -476,6 +510,32 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
             </>
           )}
 
+          {openSub === "customCss" && (
+            <>
+              <button type="button" className="menu-item" onClick={store.toggleCustomCss}>
+                <span className="menu-item-label">{t(lang, "customCssEnable")}</span>
+                <span className={`switch-pill${settings.customCssEnabled ? " on" : ""}`}>
+                  <span className="switch-knob" />
+                </span>
+              </button>
+              <button
+                type="button"
+                className="menu-item"
+                onClick={() => void store.openCustomCssFile()}
+              >
+                <span className="menu-item-label">{t(lang, "customCssEdit")}</span>
+              </button>
+              <button
+                type="button"
+                className="menu-item"
+                onClick={store.reloadCustomCss}
+              >
+                <IconRefresh size={14} />
+                <span className="menu-item-label">{t(lang, "customCssReload")}</span>
+              </button>
+            </>
+          )}
+
           {openSub === "rowWidth" && (
             <ChoiceList
               activeValue={settings.rowWidth}
@@ -537,6 +597,39 @@ export function SettingsMenu({ anchor, store, onClose }: SettingsMenuProps) {
                 { value: 1.3, label: t(lang, "zoomXL") },
               ]}
             />
+          )}
+
+          {openSub === "librarySources" && (
+            <>
+              {store.folders.length === 0 ? (
+                <div className="menu-item menu-item-static" style={{ color: "var(--text-muted)" }}>
+                  <span className="menu-item-label">{t(lang, "librarySourcesEmpty")}</span>
+                </div>
+              ) : (
+                store.folders.map((folder) => (
+                  <div
+                    key={folder.id}
+                    className="menu-item menu-item-static"
+                    title={folder.path}
+                    style={{ gap: 8 }}
+                  >
+                    <IconFolderOutline size={14} />
+                    <span className="menu-item-label" style={{ maxWidth: 150, overflow: "hidden", textOverflow: "ellipsis" }}>
+                      {folder.name}
+                    </span>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      style={{ width: 22, height: 22, color: "var(--danger)" }}
+                      title={t(lang, "menuRemoveFromLib")}
+                      onClick={() => store.removeFolder(folder.id)}
+                    >
+                      <IconTrash size={12} />
+                    </button>
+                  </div>
+                ))
+              )}
+            </>
           )}
 
         </div>

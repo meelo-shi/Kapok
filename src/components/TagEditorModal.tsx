@@ -11,6 +11,10 @@ import type { Track, TrackTagUpdate } from "../types/player";
 interface TagEditorModalProps {
   track: Track;
   lang: Lang;
+  trackTags: string[];
+  allLibraryTags: string[];
+  onAddTag: (trackId: string, tag: string) => void;
+  onRemoveTag: (trackId: string, tag: string) => void;
   onSave: (trackId: string, update: TrackTagUpdate) => Promise<{ ok: boolean; error?: string }>;
   onClose: () => void;
 }
@@ -22,13 +26,25 @@ function parsePositiveInt(raw: string): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-export function TagEditorModal({ track, lang, onSave, onClose }: TagEditorModalProps) {
+export function TagEditorModal({
+  track,
+  lang,
+  trackTags,
+  allLibraryTags,
+  onAddTag,
+  onRemoveTag,
+  onSave,
+  onClose,
+}: TagEditorModalProps) {
   const [title, setTitle] = useState(track.title);
   const [artist, setArtist] = useState(track.artist);
   const [composer, setComposer] = useState("");
   const [album, setAlbum] = useState(track.album);
   const [year, setYear] = useState(track.year ? String(track.year) : "");
   const [comment, setComment] = useState("");
+  const [tagDraft, setTagDraft] = useState("");
+  const [tagDropdownOpen, setTagDropdownOpen] = useState(false);
+  const tagInputRef = useRef<HTMLInputElement>(null);
   const [hasEmbeddedLyrics, setHasEmbeddedLyrics] = useState(false);
   // undefined = untouched, "" = remove embedded lyrics, string = new .lrc/.txt file path to embed
   const [lyricsFilePath, setLyricsFilePath] = useState<string | undefined>(undefined);
@@ -70,12 +86,17 @@ export function TagEditorModal({ track, lang, onSave, onClose }: TagEditorModalP
       if (e.key === "Escape" && !saving) {
         e.preventDefault();
         e.stopPropagation();
+        if (tagDropdownOpen) {
+          setTagDropdownOpen(false);
+          setTagDraft("");
+          return;
+        }
         onClose();
       }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose, saving]);
+  }, [onClose, saving, tagDropdownOpen]);
 
   const handleChooseCover = async () => {
     const picked = await pickImageDialog();
@@ -332,6 +353,96 @@ export function TagEditorModal({ track, lang, onSave, onClose }: TagEditorModalP
                 )}
               </div>
             </div>
+          </div>
+
+          <div className="tag-field">
+            <span className="tag-field-label">
+              {t(lang, "customTagsTitle")} ({trackTags.length}/5)
+            </span>
+            {(() => {
+              const unselectedTags = allLibraryTags.filter((tg) => !trackTags.includes(tg));
+              const atLimit = trackTags.length >= 5;
+              const commitNew = () => {
+                const clean = tagDraft.trim().replace(/^#+/, "");
+                setTagDropdownOpen(false);
+                setTagDraft("");
+                if (clean && !atLimit) {
+                  onAddTag(track.id, clean);
+                }
+              };
+              return (
+                <div className="visual-tags-panel">
+                  {/* Selected tags + inline "+ New Tag" trigger */}
+                  <div className="visual-tags-row">
+                    {trackTags.map((tag) => (
+                      <span key={tag} className="custom-tag-chip active">
+                        <span>{tag}</span>
+                        <button
+                          type="button"
+                          className="custom-tag-chip-rm"
+                          onClick={() => onRemoveTag(track.id, tag)}
+                          aria-label={tag}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+
+                    {!atLimit &&
+                      (tagDropdownOpen ? (
+                        <input
+                          ref={tagInputRef}
+                          className="visual-tag-inline-input"
+                          value={tagDraft}
+                          disabled={saving}
+                          placeholder={t(lang, "tagNew").replace(/\.+$/, "")}
+                          onChange={(e) => setTagDraft(e.target.value)}
+                          onBlur={commitNew}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === ",") {
+                              e.preventDefault();
+                              commitNew();
+                            } else if (e.key === "Escape") {
+                              e.preventDefault();
+                              setTagDropdownOpen(false);
+                              setTagDraft("");
+                            }
+                          }}
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          className="visual-tag-new-btn"
+                          disabled={saving}
+                          onClick={() => {
+                            setTagDropdownOpen(true);
+                            window.setTimeout(() => tagInputRef.current?.focus(), 10);
+                          }}
+                        >
+                          + {t(lang, "tagNew").replace(/\.+$/, "")}
+                        </button>
+                      ))}
+                  </div>
+
+                  {/* All other existing library tags drawn directly as clickable chips */}
+                  {unselectedTags.length > 0 && (
+                    <div className="visual-tags-pool">
+                      {unselectedTags.map((tag) => (
+                        <button
+                          key={tag}
+                          type="button"
+                          className="custom-tag-chip"
+                          disabled={saving || atLimit}
+                          onClick={() => onAddTag(track.id, tag)}
+                        >
+                          + {tag}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         </div>
 

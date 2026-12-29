@@ -15,7 +15,6 @@ import { PlaylistTabs } from "./components/PlaylistTabs";
 import { PlaylistView } from "./components/PlaylistView";
 import { SettingsMenu } from "./components/SettingsMenu";
 import { Sidebar } from "./components/Sidebar";
-import { SpectrogramModal } from "./components/SpectrogramModal";
 import { TagEditorModal } from "./components/TagEditorModal";
 import { WindowControls } from "./components/WindowControls";
 import { NowPlayingView } from "./components/NowPlayingView";
@@ -34,7 +33,6 @@ export function App() {
   const [settingsAnchor, setSettingsAnchor] = useState<DOMRect | null>(null);
   const [ctxMenu, setCtxMenu] = useState<MenuPopup | null>(null);
   const [editingTrackId, setEditingTrackId] = useState<string | null>(null);
-  const [spectrogramTrackId, setSpectrogramTrackId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
   const openContextMenu = useCallback((x: number, y: number, entries: ContextMenuEntry[]) => {
@@ -45,15 +43,7 @@ export function App() {
   const openTagEditor = useCallback((tr: Track) => {
     setCtxMenu(null);
     setSettingsAnchor(null);
-    setSpectrogramTrackId(null);
     setEditingTrackId(tr.id);
-  }, []);
-
-  const openSpectrogram = useCallback((tr: Track) => {
-    setCtxMenu(null);
-    setSettingsAnchor(null);
-    setEditingTrackId(null);
-    setSpectrogramTrackId(tr.id);
   }, []);
 
   const toggleSettings = useCallback((anchor: DOMRect) => {
@@ -64,7 +54,7 @@ export function App() {
   const storeRef = useRef(store);
   storeRef.current = store;
   const popupOpenRef = useRef(false);
-  popupOpenRef.current = !!settingsAnchor || !!ctxMenu || !!editingTrackId || !!spectrogramTrackId;
+  popupOpenRef.current = !!settingsAnchor || !!ctxMenu || !!editingTrackId;
 
   // Keyboard shortcuts (Space, Esc, ArrowLeft/Right in Now Playing view) — registered once
   useEffect(() => {
@@ -177,7 +167,6 @@ export function App() {
             store={store}
             onContextMenu={openContextMenu}
             onEditTrackTags={openTagEditor}
-            onOpenSpectrogram={openSpectrogram}
           />
 
           <main className="main-panel">
@@ -220,7 +209,6 @@ export function App() {
               store={store}
               onContextMenu={openContextMenu}
               onEditTrackTags={openTagEditor}
-              onOpenSpectrogram={openSpectrogram}
             />
           </main>
 
@@ -256,16 +244,14 @@ export function App() {
         <TagEditorModal
           track={store.tracks[editingTrackId]}
           lang={lang}
+          trackTags={store.trackTags[editingTrackId] ?? []}
+          allLibraryTags={Array.from(
+            new Set([...store.tagOrder, ...Object.values(store.trackTags).flat()]),
+          )}
+          onAddTag={store.addTrackTag}
+          onRemoveTag={store.removeTrackTag}
           onSave={store.updateTrackTags}
           onClose={() => setEditingTrackId(null)}
-        />
-      )}
-
-      {spectrogramTrackId && store.tracks[spectrogramTrackId] && (
-        <SpectrogramModal
-          track={store.tracks[spectrogramTrackId]}
-          lang={lang}
-          onClose={() => setSpectrogramTrackId(null)}
         />
       )}
 

@@ -1125,7 +1125,7 @@ input {
 .player-bar-wrap {
   position: relative;
   flex-shrink: 0;
-  height: 78px;
+  height: 84px;
   background: var(--bg-player);
   z-index: 25;
 }
@@ -1135,7 +1135,7 @@ input {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  padding: 8px 18px 4px;
+  padding: 14px 18px 4px;
   gap: 16px;
 }
 
@@ -1665,8 +1665,25 @@ input {
   left: 14px;
 }
 
+.now-playing-split {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  background: var(--now-playing-bg);
+}
+
+.now-playing-art-slide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform;
+}
+
 .now-playing-nav-arrow.next {
-  left: calc(74% - 52px);
+  right: 14px;
+  left: auto;
 }
 
 .now-playing-blur-bg {
@@ -1683,10 +1700,11 @@ input {
 .now-playing-cover-frame {
   position: relative;
   z-index: 2;
-  max-width: min(76%, 680px);
-  max-height: 78%;
+  width: min(86%, 76vh, 760px);
+  max-width: 86%;
+  max-height: 86%;
   aspect-ratio: 1 / 1;
-  border-radius: 12px;
+  border-radius: 14px;
   overflow: hidden;
   box-shadow: var(--shadow-strong);
   background: var(--cover-placeholder-bg);
@@ -2057,62 +2075,6 @@ input {
   background: rgba(var(--bg-player-rgb), var(--bg-player-alpha, 0.9));
 }
 
-/* Spek-style Audio Spectrogram Modal */
-.spec-modal {
-  width: min(720px, 100%);
-  background: var(--menu-bg);
-  border: 1px solid var(--menu-border);
-  border-radius: 14px;
-  box-shadow: var(--shadow-strong);
-  padding: 16px 18px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.spec-modal-sub {
-  font-size: 12px;
-  color: var(--text-secondary);
-  margin-top: 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.spec-canvas-wrap {
-  width: 100%;
-  min-height: 310px;
-  border-radius: 10px;
-  overflow: hidden;
-  background: #0e1014;
-  display: grid;
-  place-items: center;
-}
-
-.spec-canvas {
-  width: 100%;
-  height: auto;
-  display: block;
-}
-
-.spec-state {
-  font-size: 13px;
-  color: #969aa4;
-  padding: 24px;
-  text-align: center;
-}
-
-.spec-state.error {
-  color: var(--danger);
-}
-
-.spec-modal-foot {
-  font-size: 11.5px;
-  color: var(--text-muted);
-  display: flex;
-  justify-content: space-between;
-}
-
 /* Drop Zone Overlay */
 .drop-overlay {
   position: fixed;
@@ -2131,4 +2093,453 @@ input {
   font-weight: 600;
   pointer-events: none;
   z-index: 120;
+}
+
+/* Custom classification tags (Sidebar filter bar & TrackTagsModal) */
+.sidebar-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 4px 10px 6px;
+}
+.sidebar-tag-pill {
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.sidebar-tag-pill:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.sidebar-tag-pill.active {
+  background: var(--bg-selected-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.sidebar-tag-results {
+  padding: 2px 0 4px;
+}
+.modal-tags {
+  width: min(420px, calc(100vw - 32px));
+}
+.custom-tags-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.custom-tags-track-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.custom-tags-track-artist {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+.custom-tags-input-row {
+  display: flex;
+  gap: 8px;
+}
+.custom-tags-input-row .tag-input {
+  flex: 1;
+}
+.custom-tags-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.custom-tags-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.custom-tags-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.custom-tags-empty {
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 4px 0;
+}
+.custom-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.custom-tag-chip:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.custom-tag-chip.active {
+  background: var(--bg-selected-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 500;
+  cursor: default;
+}
+.custom-tag-chip-rm {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 2px;
+  opacity: 0.75;
+}
+.custom-tag-chip-rm:hover {
+  opacity: 1;
+}
+
+/* Sleek borderless tag rows in sidebar */
+.sidebar-row.tag-row {
+  min-height: 34px;
+  padding: 5px 10px 5px 12px;
+  gap: 8px;
+}
+.sidebar-tag-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-text);
+  flex-shrink: 0;
+  opacity: 0.9;
+}
+.sidebar-tag-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sidebar-row.tag-row.open .sidebar-tag-name {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.sidebar-tag-count {
+  width: 22px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.sidebar-row.tag-row.has-items:hover .sidebar-tag-count {
+  display: none;
+}
+
+/* Custom tag pills in playlist rows (left of track properties) */
+.track-custom-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  margin-right: 12px;
+}
+.track-custom-tag-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.1;
+  padding: 4px 10px 4px 16px;
+  border-radius: 0 5px 5px 0;
+  background: var(--bg-selected-soft);
+  color: var(--accent-text);
+  white-space: nowrap;
+  flex-shrink: 0;
+  clip-path: polygon(8px 0%, 100% 0%, 100% 100%, 8px 100%, 0% 50%);
+}
+.track-custom-tag-pill::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--bg);
+  transform: translateY(-50%);
+}
+.track-row.playing .track-custom-tag-pill {
+  background: var(--bg);
+}
+.track-row.playing .track-custom-tag-pill::before {
+  background: var(--bg-selected-soft);
+}
+
+/* Fix double focus ring on custom tag input */
+.custom-tags-input-row .tag-field-input {
+  flex: 1;
+  outline: none;
+}
+.custom-tags-input-row .tag-field-input:focus {
+  outline: none;
+}
+
+/* Fixed-slot tail on sidebar tag rows: count and '+' share exact same spot */
+.sidebar-tag-tail {
+  margin-left: auto;
+  position: relative;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.sidebar-tag-tail .sidebar-tag-count {
+  margin-left: 0;
+}
+.sidebar-tag-plus {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+.sidebar-row.tag-row:hover .sidebar-tag-plus {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Grabbing cursor & clear highlight on dragged items */
+.dragging-source {
+  opacity: 0.78 !important;
+  background: var(--bg-selected-soft) !important;
+  outline: 1.5px dashed var(--accent);
+  outline-offset: -1.5px;
+  cursor: grabbing !important;
+}
+.drag-ghost {
+  cursor: grabbing !important;
+}
+.sidebar-tag-group-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 5px 10px 5px 12px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.sidebar-tag-group-head:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.sidebar-tag-group-arrow {
+  font-size: 13px;
+  width: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-text);
+}
+.sidebar-tag-group-wrap.drop-hot {
+  background: var(--bg-selected-soft);
+  outline: 1.5px dashed var(--accent);
+  outline-offset: -1.5px;
+  border-radius: 8px;
+}
+.sidebar-tag-group-body {
+  padding-left: 14px;
+}
+
+.sidebar-inline-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  background: var(--bg-input);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 13px;
+  padding: 4px 8px;
+  outline: none;
+}
+
+/* Raindrop-style unified token tag input & autocomplete dropdown */
+.raindrop-tag-wrap {
+  position: relative;
+}
+.raindrop-tag-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  cursor: text;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.raindrop-tag-box.focused {
+  border-color: var(--accent);
+  background: var(--bg);
+}
+.raindrop-tag-input {
+  flex: 1;
+  min-width: 90px;
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  padding: 2px 4px;
+  outline: none !important;
+}
+.raindrop-tag-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 4px);
+  z-index: 30;
+  max-height: 156px;
+  overflow-y: auto;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  box-shadow: var(--shadow-strong);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.raindrop-tag-opt {
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.raindrop-tag-opt:hover,
+.raindrop-tag-opt.active {
+  background: var(--bg-selected-soft);
+  color: var(--accent-text);
+}
+.raindrop-tag-opt.create {
+  font-weight: 500;
+}
+
+/* Visual tag picker inside TagEditorModal */
+.visual-tags-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.visual-tags-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.visual-tag-new-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px dashed var(--border-strong);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+.visual-tag-new-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent-text);
+  background: var(--bg-selected-soft);
+}
+.visual-tag-inline-input {
+  width: 112px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  outline: none !important;
+  box-shadow: none !important;
+}
+.visual-tags-pool {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--divider);
+}
+.visual-tags-pool .custom-tag-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Raindrop-style sidebar section headers (Collections / Tags) */
+.sidebar-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 4px 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.sidebar-col-tail {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 24px;
+  flex-shrink: 0;
+}
+.sidebar-col-hover-btns {
+  display: none;
+  align-items: center;
+  gap: 2px;
+}
+.sidebar-row.tag-row:hover .sidebar-col-hover-btns {
+  display: inline-flex;
+}
+
+/* Universal cross-pane drop target highlight (playlist tabs, collections, tags, favorites) */
+.drop-target-hot {
+  background: var(--bg-selected-soft) !important;
+  outline: 1.5px dashed var(--accent) !important;
+  outline-offset: -1.5px;
+  border-radius: 8px;
 }

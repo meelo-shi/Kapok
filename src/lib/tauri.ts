@@ -5,7 +5,7 @@
  * All helpers degrade gracefully to no-ops / `null` when running in a plain browser preview
  * outside Tauri.
  */
-import type { LyricLine, SpectrogramData, Track, TrackTagUpdate, TrackTagsDetail } from "../types/player";
+import type { LyricLine, Track, TrackTagUpdate, TrackTagsDetail } from "../types/player";
 
 export interface FolderTreeDto {
   name: string;
@@ -186,19 +186,6 @@ export const backend = {
       return { newPath: null, error: message };
     }
   },
-  getSpectrogram: async (
-    path: string,
-  ): Promise<{ data: SpectrogramData | null; error: string | null }> => {
-    if (!isTauri()) return { data: null, error: "Not running in desktop app" };
-    try {
-      const { invoke } = await import("@tauri-apps/api/core");
-      const data = await invoke<SpectrogramData>("get_spectrogram", { path });
-      return { data, error: null };
-    } catch (err) {
-      const message = typeof err === "string" ? err : err instanceof Error ? err.message : String(err);
-      return { data: null, error: message };
-    }
-  },
   loadTrack: (path: string, startSec?: number, paused?: boolean) =>
     invokeSafe<void>("player_load", { path, startSec, paused }),
   playPause: (playing: boolean) => invokeSafe<void>("player_set_paused", { paused: !playing }),
@@ -223,4 +210,6 @@ export const backend = {
   prepareBackground: (path: string) => invokeSafe<string>("prepare_background_image", { path }),
   saveBackgroundData: (sourcePath: string, bytes: number[]) =>
     invokeSafe<string>("save_background_data", { sourcePath, bytes }),
+  readCustomCss: () => invokeSafe<string>("read_custom_css"),
+  openCustomCss: () => invokeSafe<string>("open_custom_css"),
 };

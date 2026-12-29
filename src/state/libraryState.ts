@@ -10,6 +10,7 @@ import {
   TAG_KEYS,
   type AccentId,
   type AppSettings,
+  type Collection,
   type FolderGroup,
   type PlaybackMode,
   type PlaybackState,
@@ -35,6 +36,9 @@ export interface PersistedState {
   mode: PlaybackMode;
   resume?: ResumeState | null;
   customLyrics?: Record<string, string>;
+  trackTags?: Record<string, string[]>;
+  tagOrder?: string[];
+  collections?: Collection[];
   savedAt?: number;
 }
 
@@ -164,6 +168,7 @@ function defaultSettings(): AppSettings {
     bgOpacity: 18,
     bgBlur: 0,
     windowOpacity: 100,
+    customCssEnabled: false,
     lang: detectDefaultLang(),
     waveformEnabled: true,
     closeToTray: true,
@@ -171,6 +176,7 @@ function defaultSettings(): AppSettings {
     rowWidth: "full",
     rowHeight: "medium",
     enabledTags: [...DEFAULT_TRACK_TAGS],
+    showCustomTags: true,
     uiScale: 1,
     sidebarWidth: 268,
     sidebarCollapsed: false,
@@ -194,7 +200,7 @@ export function collectFolderTrackIds(folder: FolderGroup): string[] {
 }
 
 export function normalizePathKey(p: string): string {
-  return p.replace(/[\\/]+$/, "").toLowerCase();
+  return p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 }
 
 export function buildFolderGroup(
@@ -437,6 +443,11 @@ export function parsePersistedState(raw: string, resumeRaw?: string | null): Per
         typeof parsed.settings?.windowOpacity === "number"
           ? Math.max(60, Math.min(100, Math.round(parsed.settings.windowOpacity)))
           : 100,
+      customCssEnabled: Boolean(parsed.settings?.customCssEnabled),
+      showCustomTags:
+        typeof parsed.settings?.showCustomTags === "boolean"
+          ? parsed.settings.showCustomTags
+          : true,
       closeToTray:
         typeof parsed.settings?.closeToTray === "boolean" ? parsed.settings.closeToTray : true,
       playlistViewMode:
@@ -501,6 +512,44 @@ export function parsePersistedState(raw: string, resumeRaw?: string | null): Per
         }
       }
     }
+    const trackTags: Record<string, string[]> = {};
+    if (parsed.trackTags && typeof parsed.trackTags === "object") {
+      for (const [k, v] of Object.entries(parsed.trackTags)) {
+        if (Array.isArray(v) && tracks[k]) {
+          const clean = Array.from(
+            new Set(
+              v
+                .filter((x): x is string => typeof x === "string")
+                .map((x) => x.trim().replace(/^#+/, ""))
+                .filter(Boolean),
+            ),
+          );
+          if (clean.length > 0) trackTags[k] = clean;
+        }
+      }
+    }
+    const tagOrder: string[] = Array.isArray(parsed.tagOrder)
+      ? Array.from(
+          new Set(
+            parsed.tagOrder
+              .filter((x): x is string => typeof x === "string")
+              .map((x) => x.trim().replace(/^#+/, ""))
+              .filter(Boolean),
+          ),
+        )
+      : [];
+    const collections: Collection[] = Array.isArray(parsed.collections)
+      ? parsed.collections
+          .filter((c): c is Collection => !!c && typeof c.id === "string" && typeof c.name === "string")
+          .map((c) => ({
+            id: c.id,
+            name: c.name.trim() || "Collection",
+            trackIds: Array.isArray(c.trackIds)
+              ? Array.from(new Set(c.trackIds.filter((tid): tid is string => typeof tid === "string" && !!tracks[tid])))
+              : [],
+            coverPath: typeof c.coverPath === "string" && c.coverPath.trim() ? c.coverPath : undefined,
+          }))
+      : [];
     return {
       settings: mergedSettings,
       tracks,
@@ -517,6 +566,9 @@ export function parsePersistedState(raw: string, resumeRaw?: string | null): Per
           : "sequential",
       resume,
       customLyrics,
+      trackTags,
+      tagOrder,
+      collections,
       savedAt: effectiveSavedAt,
     };
   } catch {

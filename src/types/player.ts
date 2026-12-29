@@ -62,6 +62,14 @@ export interface Playlist {
   trackIds: string[];
 }
 
+export interface Collection {
+  id: string;
+  name: string;
+  trackIds: string[];
+  coverPath?: string;
+  coverUrl?: string;
+}
+
 export interface LyricLine {
   timeSec: number | null;
   text: string;
@@ -95,6 +103,7 @@ export interface AppSettings {
   bgOpacity: number; // 0..40 (%)
   bgBlur: number; // 0..20 (px)
   windowOpacity: number; // 60..100 (%)
+  customCssEnabled: boolean;
   lang: Lang;
   waveformEnabled: boolean;
   closeToTray: boolean;
@@ -102,6 +111,7 @@ export interface AppSettings {
   rowWidth: RowWidthMode;
   rowHeight: RowHeightMode;
   enabledTags: TrackTagKey[];
+  showCustomTags: boolean;
   uiScale: UiScale;
   sidebarWidth: number;
   sidebarCollapsed: boolean;
@@ -127,15 +137,6 @@ export interface TrackTagUpdate {
   comment: string;
   lyricsFilePath?: string | null;
   coverImagePath?: string | null;
-}
-
-export interface SpectrogramData {
-  width: number;
-  height: number;
-  sampleRate: number;
-  durationSec: number;
-  maxFreqHz: number;
-  bins: number[];
 }
 
 export interface ContextMenuEntry {

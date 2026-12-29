@@ -39,33 +39,29 @@ function easeOutCubic(p: number): number {
   return 1 - Math.pow(1 - c, 3);
 }
 
-interface SlidePaneProps {
-  frame: NowPlayingSlideData;
-  isCurrent: boolean;
+interface LyricsPaneProps {
+  track: Track | null;
+  lyrics: LyricLine[];
   lang: Lang;
   positionSec: number;
   hasCustomLyrics: boolean;
-  style?: CSSProperties;
   onSeek: (sec: number) => void;
   onImportLyrics: (trackId: string) => void;
   onResetLyrics: (trackId: string) => void;
   onContextMenu: (x: number, y: number, entries: ContextMenuEntry[]) => void;
-  onCoverWheel?: (e: React.WheelEvent<HTMLDivElement>) => void;
 }
 
-function NowPlayingSlidePane({
-  frame,
-  isCurrent,
+function NowPlayingLyricsPane({
+  track,
+  lyrics,
   lang,
   positionSec,
   hasCustomLyrics,
-  style,
   onSeek,
   onImportLyrics,
   onResetLyrics,
   onContextMenu,
-  onCoverWheel,
-}: SlidePaneProps) {
+}: LyricsPaneProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
   const manualScrollUntilRef = useRef(0);
@@ -73,23 +69,23 @@ function NowPlayingSlidePane({
 
   useEffect(() => {
     lastActiveTsRef.current = null;
-  }, [frame.key]);
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [track?.id]);
 
   const activeTimestamp = useMemo(() => {
-    if (!isCurrent) return null;
     let best: number | null = null;
-    for (const line of frame.lyrics) {
+    for (const line of lyrics) {
       if (line.timeSec === null) continue;
       if (line.timeSec <= positionSec + 0.08) {
         if (best === null || line.timeSec > best) best = line.timeSec;
       }
     }
     return best;
-  }, [isCurrent, frame.lyrics, positionSec]);
+  }, [lyrics, positionSec]);
 
   // Smooth auto-scroll active lyric toward ~36% from top unless user scrolled manually
   useEffect(() => {
-    if (!isCurrent || activeTimestamp === null) return;
+    if (activeTimestamp === null) return;
     if (lastActiveTsRef.current === activeTimestamp) return;
     lastActiveTsRef.current = activeTimestamp;
     if (Date.now() < manualScrollUntilRef.current) return;
@@ -98,76 +94,57 @@ function NowPlayingSlidePane({
     if (!container || !lineEl) return;
     const targetTop = lineEl.offsetTop - container.clientHeight * 0.36;
     container.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
-  }, [isCurrent, activeTimestamp]);
+  }, [activeTimestamp]);
 
-  const track = frame.track;
   let assignedActiveRef = false;
+  const isCurrent = true;
+  const frame = { key: track?.id ?? "__idle__", lyrics };
 
   return (
-    <div className="now-playing-frame" style={style}>
-      {/* Left ~74%: Cover art over soft ambient blurred backdrop */}
-      <div className="now-playing-art-pane" onWheel={onCoverWheel}>
-        {track?.coverUrl && (
-          <div
-            className="now-playing-blur-bg"
-            style={{ backgroundImage: `url("${track.coverUrl}")` }}
-          />
-        )}
-        <div className="now-playing-cover-frame">
-          {track?.coverUrl ? (
-            <img src={track.coverUrl} alt={track.title} />
-          ) : (
-            <IconDiscPlaceholder size={96} />
+    <div
+      className="now-playing-lyrics-pane"
+      onContextMenu={(e) => {
+        if (!track) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const entries: ContextMenuEntry[] = [
+          {
+            id: "import-lyrics",
+            label: t(lang, "loadLyrics"),
+            icon: <IconLyrics size={14} />,
+            onClick: () => onImportLyrics(track.id),
+          },
+        ];
+        if (hasCustomLyrics) {
+          entries.push({
+            id: "reset-lyrics",
+            label: t(lang, "resetLyrics"),
+            danger: true,
+            separatorBefore: true,
+            icon: <IconTrash size={14} />,
+            onClick: () => onResetLyrics(track.id),
+          });
+        }
+        onContextMenu(e.clientX, e.clientY, entries);
+      }}
+    >
+      {track && (
+        <div className="now-playing-meta-head">
+          <h2 className="now-playing-title">{track.title}</h2>
+          {(track.artist || track.album) && (
+            <p className="now-playing-sub">
+              {[track.artist, track.album].filter(Boolean).join(" · ")}
+            </p>
           )}
         </div>
-        <div className="now-playing-art-edge-fade" />
-      </div>
+      )}
 
-      {/* Right ~26%: Synced lyrics */}
       <div
-        className="now-playing-lyrics-pane"
-        onContextMenu={(e) => {
-          if (!isCurrent || !track) return;
-          e.preventDefault();
-          e.stopPropagation();
-          const entries: ContextMenuEntry[] = [
-            {
-              id: "import-lyrics",
-              label: t(lang, "loadLyrics"),
-              icon: <IconLyrics size={14} />,
-              onClick: () => onImportLyrics(track.id),
-            },
-          ];
-          if (hasCustomLyrics) {
-            entries.push({
-              id: "reset-lyrics",
-              label: t(lang, "resetLyrics"),
-              danger: true,
-              separatorBefore: true,
-              icon: <IconTrash size={14} />,
-              onClick: () => onResetLyrics(track.id),
-            });
-          }
-          onContextMenu(e.clientX, e.clientY, entries);
+        ref={scrollRef}
+        className="now-playing-lyrics-scroll scroll-area"
+        onWheel={() => {
+          manualScrollUntilRef.current = Date.now() + 3500;
         }}
-      >
-        {track && (
-          <div className="now-playing-meta-head">
-            <h2 className="now-playing-title">{track.title}</h2>
-            {(track.artist || track.album) && (
-              <p className="now-playing-sub">
-                {[track.artist, track.album].filter(Boolean).join(" · ")}
-              </p>
-            )}
-          </div>
-        )}
-
-        <div
-          ref={scrollRef}
-          className="now-playing-lyrics-scroll scroll-area"
-          onWheel={() => {
-            manualScrollUntilRef.current = Date.now() + 3500;
-          }}
           onPointerDown={() => {
             manualScrollUntilRef.current = Date.now() + 3500;
           }}
@@ -210,7 +187,6 @@ function NowPlayingSlidePane({
               );
             })
           )}
-        </div>
       </div>
     </div>
   );
@@ -423,44 +399,58 @@ export function NowPlayingView({
         />
       </div>
 
-      <div ref={stageRef} className="now-playing-stage">
-        {framesToRender.map((item) => (
-          <NowPlayingSlidePane
-            key={item.frame.key}
-            frame={item.frame}
-            isCurrent={item.isCurrent}
-            lang={lang}
-            positionSec={playback.positionSec}
-            hasCustomLyrics={!!(item.frame.track && store.customLyrics[item.frame.track.id])}
-            style={item.style}
-            onSeek={store.seekTo}
-            onImportLyrics={(tid) => void store.importLyricsForTrack(tid)}
-            onResetLyrics={store.clearCustomLyricsForTrack}
-            onContextMenu={onContextMenu}
-            onCoverWheel={item.onWheel}
-          />
-        ))}
+      <div className="now-playing-stage now-playing-split">
+        {/* Left ~74%: ONLY the cover art slides horizontally */}
+        <div ref={stageRef} className="now-playing-art-pane" onWheel={handleCoverWheel}>
+          {framesToRender.map((item) => {
+            const tr = item.frame.track;
+            return (
+              <div key={item.frame.key} className="now-playing-art-slide" style={item.style}>
+                <div className="now-playing-cover-frame">
+                  {tr?.coverUrl ? (
+                    <img src={tr.coverUrl} alt={tr.title} />
+                  ) : (
+                    <IconDiscPlaceholder size={112} />
+                  )}
+                </div>
+              </div>
+            );
+          })}
 
-        {canNavigate && (
-          <>
-            <button
-              type="button"
-              className={`now-playing-nav-arrow prev${hoverArt ? " visible" : ""}`}
-              title={t(lang, "tipPrev")}
-              onClick={() => store.stepTrack(-1)}
-            >
-              <IconChevronLeft size={18} />
-            </button>
-            <button
-              type="button"
-              className={`now-playing-nav-arrow next${hoverArt ? " visible" : ""}`}
-              title={t(lang, "tipNext")}
-              onClick={() => store.stepTrack(1)}
-            >
-              <IconChevronRight size={18} />
-            </button>
-          </>
-        )}
+          {canNavigate && (
+            <>
+              <button
+                type="button"
+                className={`now-playing-nav-arrow prev${hoverArt ? " visible" : ""}`}
+                title={t(lang, "tipPrev")}
+                onClick={() => store.stepTrack(-1)}
+              >
+                <IconChevronLeft size={18} />
+              </button>
+              <button
+                type="button"
+                className={`now-playing-nav-arrow next${hoverArt ? " visible" : ""}`}
+                title={t(lang, "tipNext")}
+                onClick={() => store.stepTrack(1)}
+              >
+                <IconChevronRight size={18} />
+              </button>
+            </>
+          )}
+        </div>
+
+        {/* Right ~26%: Stationary lyrics pane (updates content directly without sliding) */}
+        <NowPlayingLyricsPane
+          track={currentTrack}
+          lyrics={lyrics}
+          lang={lang}
+          positionSec={playback.positionSec}
+          hasCustomLyrics={!!(currentTrack && store.customLyrics[currentTrack.id])}
+          onSeek={store.seekTo}
+          onImportLyrics={(tid) => void store.importLyricsForTrack(tid)}
+          onResetLyrics={store.clearCustomLyricsForTrack}
+          onContextMenu={onContextMenu}
+        />
       </div>
     </div>
   );

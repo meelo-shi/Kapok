@@ -156,6 +156,7 @@ export function PlaylistTabs({ store, onContextMenu }: PlaylistTabsProps) {
         return (
           <div
             key={pl.id}
+            data-playlist-id={pl.id}
             ref={(el) => {
               tabRefs.current[idx] = el;
             }}

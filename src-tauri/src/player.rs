@@ -405,10 +405,10 @@ impl MpvPlayer {
                 return Err(format!("Failed to set option {k}={v}: {}", api.err_text(rc)));
             }
         }
-        // Optional flags that may be absent in trimmed audio-only libmpv builds
-        for (k, v) in [("ytdl", "no")] {
-            let ck = CString::new(k).unwrap();
-            let cv = CString::new(v).unwrap();
+        // Optional flag that may be absent in trimmed audio-only libmpv builds
+        {
+            let ck = CString::new("ytdl").unwrap();
+            let cv = CString::new("no").unwrap();
             let _ = unsafe { (api.set_option_string)(ctx, ck.as_ptr(), cv.as_ptr()) };
         }
 

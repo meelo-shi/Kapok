@@ -25,6 +25,7 @@ import {
   TAG_KEYS,
   type AccentId,
   type AppSettings,
+  type Collection,
   type FolderGroup,
   type LyricLine,
   type PlaybackMode,
@@ -82,8 +83,12 @@ export function usePlayerStore() {
   const [playlists, setPlaylists] = useState<Playlist[]>(initial.playlists);
   const [activePlaylistId, setActivePlaylistId] = useState<string>(initial.activePlaylistId);
   const [customLyrics, setCustomLyrics] = useState<Record<string, string>>(initial.customLyrics ?? {});
+  const [trackTags, setTrackTags] = useState<Record<string, string[]>>(initial.trackTags ?? {});
+  const [tagOrder, setTagOrder] = useState<string[]>(initial.tagOrder ?? []);
+  const [collections, setCollections] = useState<Collection[]>(initial.collections ?? []);
+  const [activeTagFilter, setActiveTagFilter] = useState<string | null>(null);
   const [expandedFolderIds, setExpandedFolderIds] = useState<Set<string>>(() => new Set());
-  const [favoritesExpanded, setFavoritesExpanded] = useState(true);
+  const [favoritesExpanded, setFavoritesExpanded] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false);
   const [toast, setToast] = useState<ToastNotice | null>(null);
@@ -92,6 +97,7 @@ export function usePlayerStore() {
     lines: [],
   });
   const [lyricsVersion, setLyricsVersion] = useState(0);
+  const [customCssVersion, setCustomCssVersion] = useState(0);
   const [slideDirHint, setSlideDirHint] = useState<{ dir: 1 | -1; at: number }>({ dir: 1, at: 0 });
 
   const [playback, setPlayback] = useState<PlaybackState>(() => {
@@ -147,6 +153,9 @@ export function usePlayerStore() {
     activePlaylist,
     activePlaylistId,
     customLyrics,
+    trackTags,
+    tagOrder,
+    collections,
     playback,
     nowPlayingOpen,
   });
@@ -161,6 +170,9 @@ export function usePlayerStore() {
     activePlaylist,
     activePlaylistId,
     customLyrics,
+    trackTags,
+    tagOrder,
+    collections,
     playback,
     nowPlayingOpen,
   };
@@ -217,6 +229,9 @@ export function usePlayerStore() {
       mode: cur.playback.mode,
       resume: buildResumeSnapshot(),
       customLyrics: cur.customLyrics,
+      trackTags: cur.trackTags,
+      tagOrder: cur.tagOrder,
+      collections: cur.collections.map(({ coverUrl: _omit, ...rest }) => rest),
       savedAt: nextPersistTs(),
     };
   }, [buildResumeSnapshot, nextPersistTs]);
@@ -329,6 +344,29 @@ export function usePlayerStore() {
     document.documentElement.lang = settings.lang === "zh" ? "zh-CN" : "en";
   }, [settings.uiScale, settings.lang]);
 
+  // Inject or remove user custom.css stylesheet
+  useEffect(() => {
+    const STYLE_ID = "kapok-custom-css";
+    if (!settings.customCssEnabled || !isTauri()) {
+      document.getElementById(STYLE_ID)?.remove();
+      return;
+    }
+    let cancelled = false;
+    void backend.readCustomCss().then((css) => {
+      if (cancelled) return;
+      let el = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
+      if (!el) {
+        el = document.createElement("style");
+        el.id = STYLE_ID;
+        document.head.appendChild(el);
+      }
+      el.textContent = css ?? "";
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [settings.customCssEnabled, customCssVersion]);
+
   useEffect(() => {
     if (!isTauri() || !hydratedRef.current) return;
     void backend.setCloseToTray(settings.closeToTray);
@@ -366,6 +404,9 @@ export function usePlayerStore() {
     playlists,
     activePlaylistId,
     customLyrics,
+    trackTags,
+    tagOrder,
+    collections,
     playback.volume,
     playback.mode,
     playback.currentTrackId,
@@ -431,6 +472,21 @@ export function usePlayerStore() {
     () => setSettings((s) => ({ ...s, waveformEnabled: !s.waveformEnabled })),
     [],
   );
+  const toggleShowCustomTags = useCallback(
+    () => setSettings((s) => ({ ...s, showCustomTags: !s.showCustomTags })),
+    [],
+  );
+  const toggleCustomCss = useCallback(
+    () => setSettings((s) => ({ ...s, customCssEnabled: !s.customCssEnabled })),
+    [],
+  );
+  const openCustomCssFile = useCallback(async () => {
+    if (!isTauri()) return;
+    await backend.openCustomCss();
+  }, []);
+  const reloadCustomCss = useCallback(() => {
+    setCustomCssVersion((v) => v + 1);
+  }, []);
   const toggleCloseToTray = useCallback(
     () => setSettings((s) => ({ ...s, closeToTray: !s.closeToTray })),
     [],
@@ -547,6 +603,25 @@ export function usePlayerStore() {
       setTracks((prev) => pruneTrackRecord(prev, keepTracks));
       setFavoriteTrackIds((prev) => prev.filter((id) => keepTracks.has(id)));
       setCustomLyrics((prev) => pruneStringRecord(prev, keepTracks));
+      setTrackTags((prev) => {
+        let changed = false;
+        const next: Record<string, string[]> = {};
+        for (const [id, tags] of Object.entries(prev)) {
+          if (keepTracks.has(id)) next[id] = tags;
+          else changed = true;
+        }
+        return changed ? next : prev;
+      });
+      setCollections((prev) => {
+        let changed = false;
+        const next = prev.map((col) => {
+          const filtered = col.trackIds.filter((id) => keepTracks.has(id));
+          if (filtered.length === col.trackIds.length) return col;
+          changed = true;
+          return { ...col, trackIds: filtered };
+        });
+        return changed ? next : prev;
+      });
     },
     [],
   );
@@ -1470,6 +1545,15 @@ export function usePlayerStore() {
         setPlaylists(activeData.playlists);
         setActivePlaylistId(activeData.activePlaylistId);
         setCustomLyrics(activeData.customLyrics ?? {});
+        setTrackTags(activeData.trackTags ?? {});
+        setTagOrder(activeData.tagOrder ?? []);
+        const hydratedCols = await Promise.all(
+          (activeData.collections ?? []).map(async (c) => ({
+            ...c,
+            coverUrl: c.coverPath ? await toAssetUrl(c.coverPath) : undefined,
+          })),
+        );
+        setCollections(hydratedCols);
         setPlayback(nextPlayback);
         hydratedRef.current = true;
       } else {
@@ -1604,6 +1688,220 @@ export function usePlayerStore() {
     };
   }, [settings.waveformEnabled, currentTrack?.id, currentTrack?.path]);
 
+  const createLibraryTag = useCallback((rawTag: string) => {
+    const clean = rawTag.trim().replace(/^#+/, "");
+    if (!clean) return;
+    setTagOrder((prev) => {
+      const next = prev.slice();
+      for (const list of Object.values(stateRef.current.trackTags)) {
+        for (const tg of list) {
+          if (!next.includes(tg)) next.push(tg);
+        }
+      }
+      if (!next.includes(clean)) next.push(clean);
+      return next;
+    });
+  }, []);
+
+  const addTrackTag = useCallback((trackId: string, rawTag: string) => {
+    const clean = rawTag.trim().replace(/^#+/, "");
+    if (!clean) return;
+    setTrackTags((prev) => {
+      const existing = prev[trackId] ?? [];
+      if (existing.includes(clean) || existing.length >= 5) return prev;
+      return { ...prev, [trackId]: [...existing, clean] };
+    });
+    setTagOrder((prev) => {
+      const next = prev.slice();
+      for (const list of Object.values(stateRef.current.trackTags)) {
+        for (const tg of list) {
+          if (!next.includes(tg)) next.push(tg);
+        }
+      }
+      if (!next.includes(clean)) next.push(clean);
+      return next;
+    });
+  }, []);
+
+  const removeTrackTag = useCallback((trackId: string, tag: string) => {
+    setTrackTags((prev) => {
+      const existing = prev[trackId];
+      if (!existing || !existing.includes(tag)) return prev;
+      const next = existing.filter((x) => x !== tag);
+      if (next.length === 0) {
+        const copy = { ...prev };
+        delete copy[trackId];
+        return copy;
+      }
+      return { ...prev, [trackId]: next };
+    });
+  }, []);
+
+  const deleteLibraryTag = useCallback((tag: string) => {
+    setTrackTags((prev) => {
+      let changed = false;
+      const copy: Record<string, string[]> = {};
+      for (const [tid, list] of Object.entries(prev)) {
+        if (list.includes(tag)) {
+          changed = true;
+          const next = list.filter((x) => x !== tag);
+          if (next.length > 0) copy[tid] = next;
+        } else {
+          copy[tid] = list;
+        }
+      }
+      return changed ? copy : prev;
+    });
+    setTagOrder((prev) => prev.filter((x) => x !== tag));
+    setActiveTagFilter((cur) => (cur === tag ? null : cur));
+  }, []);
+
+  const createCollection = useCallback((name: string, initialTrackIds: string[] = []) => {
+    const clean = name.trim();
+    if (!clean) return;
+    const id = makeId("col");
+    const uniqueIds = Array.from(new Set(initialTrackIds));
+    setCollections((prev) => [...prev, { id, name: clean, trackIds: uniqueIds }]);
+  }, []);
+
+  const renameCollection = useCallback((id: string, name: string) => {
+    const clean = name.trim();
+    if (!clean) return;
+    setCollections((prev) => prev.map((c) => (c.id === id ? { ...c, name: clean } : c)));
+  }, []);
+
+  const deleteCollection = useCallback((id: string) => {
+    setCollections((prev) => prev.filter((c) => c.id !== id));
+  }, []);
+
+  const addTracksToCollection = useCallback((collectionId: string, trackIds: string[]) => {
+    if (trackIds.length === 0) return;
+    setCollections((prev) =>
+      prev.map((c) => {
+        if (c.id !== collectionId) return c;
+        const set = new Set(c.trackIds);
+        const next = c.trackIds.slice();
+        for (const tid of trackIds) {
+          if (!set.has(tid)) {
+            set.add(tid);
+            next.push(tid);
+          }
+        }
+        return { ...c, trackIds: next };
+      }),
+    );
+  }, []);
+
+  const removeTrackFromCollection = useCallback((collectionId: string, trackId: string) => {
+    setCollections((prev) =>
+      prev.map((c) =>
+        c.id === collectionId ? { ...c, trackIds: c.trackIds.filter((tid) => tid !== trackId) } : c,
+      ),
+    );
+  }, []);
+
+  const setCollectionCover = useCallback(async (collectionId: string) => {
+    const picked = await pickImageDialog();
+    if (!picked) return;
+    const url = await toAssetUrl(picked);
+    setCollections((prev) =>
+      prev.map((c) => (c.id === collectionId ? { ...c, coverPath: picked, coverUrl: url } : c)),
+    );
+  }, []);
+
+  const clearCollectionCover = useCallback((collectionId: string) => {
+    setCollections((prev) =>
+      prev.map((c) => (c.id === collectionId ? { ...c, coverPath: undefined, coverUrl: undefined } : c)),
+    );
+  }, []);
+
+  const importFoldersToCollection = useCallback(
+    async (collectionId: string) => {
+      const picked = await pickFoldersDialog();
+      if (!picked || picked.length === 0) return;
+      const beforeIds = new Set(Object.keys(stateRef.current.tracks));
+      await ingestPaths(picked, false);
+      const prefixes = picked.map((p) => normalizePathKey(p).replace(/\/+$/, "") + "/");
+      const matched: string[] = [];
+      for (const tr of Object.values(stateRef.current.tracks)) {
+        const key = normalizePathKey(tr.path);
+        if (!beforeIds.has(tr.id) || prefixes.some((pre) => key.startsWith(pre))) {
+          matched.push(tr.id);
+        }
+      }
+      if (matched.length > 0) addTracksToCollection(collectionId, matched);
+    },
+    [ingestPaths, addTracksToCollection],
+  );
+
+  const importFilesToTag = useCallback(
+    async (tag: string) => {
+      const picked = await pickFilesDialog();
+      if (!picked || picked.length === 0) return;
+      const beforeIds = new Set(Object.keys(stateRef.current.tracks));
+      await ingestPaths(picked, false);
+      const pickedKeys = new Set(picked.map(normalizePathKey));
+      for (const tr of Object.values(stateRef.current.tracks)) {
+        if (!beforeIds.has(tr.id) || pickedKeys.has(normalizePathKey(tr.path))) {
+          addTrackTag(tr.id, tag);
+        }
+      }
+    },
+    [ingestPaths, addTrackTag],
+  );
+
+  const importFoldersToTag = useCallback(
+    async (tag: string) => {
+      const picked = await pickFoldersDialog();
+      if (!picked || picked.length === 0) return;
+      const beforeIds = new Set(Object.keys(stateRef.current.tracks));
+      await ingestPaths(picked, false);
+      const prefixes = picked.map((p) => normalizePathKey(p).replace(/\/+$/, "") + "/");
+      for (const tr of Object.values(stateRef.current.tracks)) {
+        const key = normalizePathKey(tr.path);
+        if (!beforeIds.has(tr.id) || prefixes.some((pre) => key.startsWith(pre))) {
+          addTrackTag(tr.id, tag);
+        }
+      }
+    },
+    [ingestPaths, addTrackTag],
+  );
+
+  const importFilesToCollection = useCallback(
+    async (collectionId: string) => {
+      const picked = await pickFilesDialog();
+      if (!picked || picked.length === 0) return;
+      const beforeIds = new Set(Object.keys(stateRef.current.tracks));
+      await ingestPaths(picked, false);
+      // Match both newly ingested tracks and already-indexed tracks by normalized path
+      const pickedKeys = new Set(picked.map(normalizePathKey));
+      const matched: string[] = [];
+      for (const tr of Object.values(stateRef.current.tracks)) {
+        if (!beforeIds.has(tr.id) || pickedKeys.has(normalizePathKey(tr.path))) {
+          matched.push(tr.id);
+        }
+      }
+      if (matched.length > 0) addTracksToCollection(collectionId, matched);
+    },
+    [ingestPaths, addTracksToCollection],
+  );
+
+  const reorderTags = useCallback((orderedActiveTags: string[], fromIdx: number, toIdx: number) => {
+    if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= orderedActiveTags.length) return;
+    const next = orderedActiveTags.slice();
+    const [moved] = next.splice(fromIdx, 1);
+    const insertAt = toIdx > fromIdx ? toIdx - 1 : toIdx;
+    next.splice(Math.max(0, Math.min(next.length, insertAt)), 0, moved);
+    setTagOrder(next);
+  }, []);
+
+  const openCollectionAsPlaylist = useCallback((name: string, trackIds: string[]) => {
+    const cleanIds = trackIds.filter((id) => !!stateRef.current.tracks[id]);
+    const id = makeId("pl");
+    setPlaylists((prev) => [...prev, { id, name, trackIds: cleanIds }]);
+    setActivePlaylistId(id);
+  }, []);
+
   return {
     settings,
     tracks,
@@ -1620,6 +1918,27 @@ export function usePlayerStore() {
     nowPlayingOpen,
     toast,
     customLyrics,
+    trackTags,
+    tagOrder,
+    collections,
+    createCollection,
+    renameCollection,
+    deleteCollection,
+    addTracksToCollection,
+    removeTrackFromCollection,
+    setCollectionCover,
+    clearCollectionCover,
+    importFilesToCollection,
+    importFoldersToCollection,
+    importFilesToTag,
+    importFoldersToTag,
+    activeTagFilter,
+    setActiveTagFilter,
+    addTrackTag,
+    createLibraryTag,
+    removeTrackTag,
+    deleteLibraryTag,
+    reorderTags,
     lyrics: lyricsState.trackId === currentTrack?.id ? lyricsState.lines : [],
     lyricsTrackId: lyricsState.trackId,
     slideDirHint,
@@ -1643,6 +1962,10 @@ export function usePlayerStore() {
     setBgBlur,
     setWindowOpacity,
     toggleWaveform,
+    toggleShowCustomTags,
+    toggleCustomCss,
+    openCustomCssFile,
+    reloadCustomCss,
     toggleCloseToTray,
     setPlaylistViewMode,
     setRowWidth,
@@ -1665,6 +1988,7 @@ export function usePlayerStore() {
     importFolders,
     importFiles,
     createPlaylist,
+    openCollectionAsPlaylist,
     renamePlaylist,
     reorderPlaylists,
     clearPlaylist,

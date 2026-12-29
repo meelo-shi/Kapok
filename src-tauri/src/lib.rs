@@ -7,7 +7,6 @@
 mod library;
 mod player;
 mod single_instance;
-mod spectrogram;
 mod storage;
 mod watcher;
 mod waveform;
@@ -18,7 +17,6 @@ use library::{
     scan_paths as scan_paths_impl, LyricLine, ScanResult, TrackDto, TrackTagUpdate,
     TrackTagsDetail,
 };
-use spectrogram::{compute_spectrogram, SpectrogramDto};
 use player::{MpvPlayer, PlayerStatus};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -238,13 +236,6 @@ async fn move_track_to_folder(source_path: String, target_dir: String) -> Result
     tauri::async_runtime::spawn_blocking(move || move_track_to_folder_impl(&source_path, &target_dir))
         .await
         .map_err(|e| format!("move_track_to_folder join error: {e}"))?
-}
-
-#[tauri::command]
-async fn get_spectrogram(path: String) -> Result<SpectrogramDto, String> {
-    tauri::async_runtime::spawn_blocking(move || compute_spectrogram(&path))
-        .await
-        .map_err(|e| format!("get_spectrogram join error: {e}"))?
 }
 
 #[tauri::command]
@@ -551,6 +542,85 @@ fn request_graceful_quit(app: &AppHandle) {
     });
 }
 
+const CUSTOM_CSS_TEMPLATE: &str = r#"/* Kapok Custom CSS
+ * Edit this file, save it, then click "Reload CSS" in Settings -> Appearance -> Custom CSS.
+ *
+ * Tip: Use [data-theme="light"] / [data-theme="dark"] to customize Light and Dark modes
+ * separately without breaking Light <-> Dark switching:
+ *
+ *   [data-theme="light"] {
+ *     --bg: #ffffff;
+ *     --bg-sidebar: #f7f6f3;
+ *     --bg-player: #ffffff;
+ *     --accent: #e88a2e;
+ *     --accent-text: #d4741a;
+ *     --text: #1f1f1e;
+ *     --text-secondary: #767470;
+ *   }
+ *
+ *   [data-theme="dark"] {
+ *     --bg: #16181c;
+ *     --bg-sidebar: #111316;
+ *     --bg-player: #101215;
+ *     --accent: #f09336;
+ *     --accent-text: #f6a452;
+ *     --text: #f0f1f4;
+ *     --text-secondary: #969aa4;
+ *   }
+ */
+"#;
+
+#[tauri::command]
+async fn read_custom_css(state: State<'_, AppState>) -> Result<String, String> {
+    let data_dir = state.data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        let path = data_dir.join("custom.css");
+        if !path.is_file() {
+            return Ok(String::new());
+        }
+        let meta = std::fs::metadata(&path).map_err(|e| format!("Failed to stat custom.css: {e}"))?;
+        if meta.len() > 512 * 1024 {
+            return Err("custom.css exceeds 512 KB limit".to_string());
+        }
+        std::fs::read_to_string(&path).map_err(|e| format!("Failed to read custom.css: {e}"))
+    })
+    .await
+    .map_err(|e| format!("read_custom_css join error: {e}"))?
+}
+
+#[tauri::command]
+async fn open_custom_css(state: State<'_, AppState>) -> Result<String, String> {
+    let data_dir = state.data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        let _ = std::fs::create_dir_all(&data_dir);
+        let path = data_dir.join("custom.css");
+        if !path.is_file() {
+            std::fs::write(&path, CUSTOM_CSS_TEMPLATE)
+                .map_err(|e| format!("Failed to create custom.css: {e}"))?;
+        }
+        #[cfg(target_os = "windows")]
+        {
+            std::process::Command::new("explorer.exe")
+                .arg(&path)
+                .spawn()
+                .map_err(|e| format!("Failed to open custom.css: {e}"))?;
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let mut child = std::process::Command::new("xdg-open")
+                .arg(&path)
+                .spawn()
+                .map_err(|e| format!("Failed to open custom.css: {e}"))?;
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+        }
+        Ok(path.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|e| format!("open_custom_css join error: {e}"))?
+}
+
 fn setup_system_tray(app: &tauri::App, initial_lang: &str) -> tauri::Result<()> {
     let menu = build_tray_menu(app.handle(), initial_lang)?;
 
@@ -714,7 +784,6 @@ pub fn run() {
             read_track_tags,
             save_track_tags,
             move_track_to_folder,
-            get_spectrogram,
             get_waveform_peaks,
             get_track_lyrics,
             get_lyrics_from_file,
@@ -731,6 +800,8 @@ pub fn run() {
             reveal_in_file_manager,
             prepare_background_image,
             save_background_data,
+            read_custom_css,
+            open_custom_css,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Kapok");
