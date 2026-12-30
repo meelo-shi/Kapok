@@ -48,6 +48,20 @@ export async function winToggleMaximize(): Promise<void> {
   await win.toggleMaximize();
 }
 
+export async function winToggleFullscreen(): Promise<void> {
+  if (!isTauri()) {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen().catch(() => {});
+    } else {
+      await document.documentElement.requestFullscreen().catch(() => {});
+    }
+    return;
+  }
+  const win = await getWindow();
+  const fs = await win.isFullscreen();
+  await win.setFullscreen(!fs);
+}
+
 export async function winClose(): Promise<void> {
   if (!isTauri()) return;
   const win = await getWindow();

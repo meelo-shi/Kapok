@@ -461,6 +461,12 @@
       width: 100%;
     }
 
+    /* 常见问题页底部留出约 74px 微微露出下方木棉八音盒轮廓 */
+    section#faq.snap-section {
+      min-height: calc(100vh - 74px);
+      padding: 44px 0 22px;
+    }
+
     section#features {
       padding: 0;
     }
@@ -1590,73 +1596,54 @@
       border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
     }
 
-    /* 下载页右侧原地展开的安装说明面板（非模态，不抢焦点） */
+    /* 下载页下方原地展开的安装说明面板（不挤压上方卡片） */
     .download-layout {
       display: flex;
-      align-items: stretch;
+      flex-direction: column;
       gap: 0;
-      transition: gap 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: gap 0.32s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .download-layout.panel-open {
       gap: 20px;
     }
 
-    .download-layout .download-grid {
-      flex: 1;
-      min-width: 0;
-    }
-
     .install-inline-panel {
-      width: 0;
+      display: grid;
+      grid-template-rows: 0fr;
       opacity: 0;
-      overflow: hidden;
-      padding: 0;
-      border-width: 0;
-      border-style: solid;
-      border-color: var(--border);
-      border-radius: var(--radius);
-      background: var(--bg-elevated);
-      box-shadow: var(--shadow-sm);
-      flex-shrink: 0;
-      transition: width 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease, padding 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: grid-template-rows 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.26s ease;
     }
 
     .download-layout.panel-open .install-inline-panel {
-      width: 320px;
+      grid-template-rows: 1fr;
       opacity: 1;
-      padding: 24px;
-      border-width: 1px;
     }
 
     .install-inline-inner {
-      width: 270px;
+      overflow: hidden;
+    }
+
+    .install-inline-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      box-shadow: var(--shadow-sm);
     }
 
     .install-drawer-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 14px;
-      padding-bottom: 12px;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
       border-bottom: 1px solid var(--border);
     }
 
     .install-drawer-head h3 {
       font-size: 16px;
       font-weight: 700;
-    }
-
-    @media (max-width: 900px) {
-      .download-layout {
-        flex-direction: column;
-      }
-      .download-layout.panel-open .install-inline-panel {
-        width: 100%;
-      }
-      .install-inline-inner {
-        width: auto;
-      }
     }
 
     .tag {
@@ -1847,9 +1834,8 @@
     }
 
     footer {
-      border-top: 1px solid var(--border);
-      padding: 32px 0 48px;
-      margin-top: 24px;
+      padding: 10px 0 44px;
+      margin-top: 0;
       font-size: 14px;
       color: var(--text-muted);
     }
@@ -1871,6 +1857,55 @@
       color: var(--text);
     }
 
+    /* 页脚木棉齿轮唱片机彩蛋 */
+    .kapok-machine-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 24px;
+      padding-bottom: 22px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .kapok-machine {
+      width: 580px;
+      max-width: 100%;
+      height: 192px;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .crank-handle {
+      cursor: grab;
+    }
+
+    .crank-handle:active {
+      cursor: grabbing;
+    }
+
+    .machine-hint {
+      font-size: 12px;
+      color: var(--text-muted);
+      letter-spacing: 0.04em;
+    }
+
+    .music-note-pop {
+      position: fixed;
+      pointer-events: none;
+      z-index: 120;
+      color: var(--accent);
+      font-size: 14px;
+      font-weight: 700;
+      animation: noteFloat 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes noteFloat {
+      0% { opacity: 0; transform: translate(0, 0) scale(0.7); }
+      20% { opacity: 0.95; }
+      100% { opacity: 0; transform: translate(var(--nx, 16px), -54px) scale(1.1); }
+    }
+
     @media (max-width: 640px) {
       .nav-links {
         display: none;
@@ -1889,12 +1924,13 @@
         <span>Kapok</span>
       </a>
       <nav class="nav-links">
-        <a href="#features">主要功能</a>
-        <a href="#manual">使用手册</a>
-        <a href="#download">下载</a>
-        <a href="#faq">常见问题</a>
+        <a href="#features" data-i18n="navFeatures">主要功能</a>
+        <a href="#manual" data-i18n="navManual">使用手册</a>
+        <a href="#download" data-i18n="navDownload">下载</a>
+        <a href="#faq" data-i18n="navFaq">常见问题</a>
       </nav>
       <div class="nav-actions">
+        <button class="icon-btn" id="langToggle" style="width:auto; padding:0 10px; font-size:12px; font-weight:600;" title="Switch Language / 切换语言">EN</button>
         <button class="icon-btn" id="themeToggle" title="切换浅色 / 深色模式" aria-label="切换浅色或深色模式">☀️</button>
         <a class="icon-btn" href="https://github.com/meelo-shi/Kapok" target="_blank" rel="noopener" title="GitHub 仓库" aria-label="GitHub 仓库">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -1908,7 +1944,7 @@
   <main>
     <section class="hero">
       <div class="container">
-        <h1 class="hero-anim d1">为本地音乐而生的<br />极简<span class="title-highlight">桌面播放器</span></h1>
+        <h1 class="hero-anim d1" data-i18n-html="heroTitle">为本地音乐而生的<br />极简<span class="title-highlight">桌面播放器</span></h1>
 
         <div class="cta-group hero-anim d2" style="align-items: center; gap: 18px;">
           <a class="btn btn-primary btn-lg" href="#download">
@@ -1917,17 +1953,17 @@
               <path d="m7 11 5 5 5-5" />
               <path d="M5 20h14" />
             </svg>
-            获取 Kapok
+            <span data-i18n="ctaGet">获取 Kapok</span>
           </a>
-          <a class="text-link-action" href="#features">看看有什么 <span class="arrow-down" aria-hidden="true">↓</span></a>
+          <a class="text-link-action" href="#features"><span data-i18n="ctaExplore">看看有什么</span> <span class="arrow-down" aria-hidden="true">↓</span></a>
         </div>
-        <div class="hero-footnote hero-anim d3">免费 · 开源 · 无广告 · AGPL-3.0</div>
+        <div class="hero-footnote hero-anim d3" data-i18n="heroFootnote">免费 · 开源 · 无广告 · AGPL-3.0</div>
 
         <div class="preview-shell hero-anim d4">
           <div class="preview-tabs" role="tablist" id="previewTabs">
             <span class="tab-indicator" id="tabIndicator" aria-hidden="true"></span>
-            <button class="tab-btn active" data-index="0" role="tab" aria-selected="true">画廊视图</button>
-            <button class="tab-btn" data-index="1" role="tab" aria-selected="false">透明窗口 &amp; 自定义背景</button>
+            <button class="tab-btn active" data-index="0" role="tab" aria-selected="true" data-i18n="tabGallery">画廊视图</button>
+            <button class="tab-btn" data-index="1" role="tab" aria-selected="false" data-i18n="tabTransparent">透明窗口 &amp; 自定义背景</button>
           </div>
           <div class="preview-frame" id="previewFrame">
             <div class="preview-track" id="previewTrack">
@@ -1948,9 +1984,9 @@
         <div class="feature-showcase">
           <div class="feature-row reveal">
             <div class="feature-text">
-              <span class="feature-num">01 / 外观</span>
-              <h3>外观自定义</h3>
-              <p>无边框窗口，支持浅色 / 深色切换和 6 套主题色。可以换背景图、调窗口透明度，也支持自定义 <code>custom.css</code>。</p>
+              <span class="feature-num" data-i18n="f1Num">01 / 外观</span>
+              <h3 data-i18n="f1Title">外观自定义</h3>
+              <p data-i18n-html="f1Desc">无边框窗口，支持浅色 / 深色切换和 6 套主题色。可以换背景图、调窗口透明度，也支持自定义 <code>custom.css</code>。</p>
               <button class="try-btn" type="button" data-try="slot1">试一试 →</button>
             </div>
             <div class="feature-slot" id="slot1">
@@ -2069,9 +2105,9 @@
 
           <div class="feature-row reverse reveal">
             <div class="feature-text">
-              <span class="feature-num">02 / 播放</span>
-              <h3>画廊与大图播放</h3>
-              <p>支持画廊和列表两种视图。点左下角封面进入大图播放页，滚轮或方向键就能切歌，支持同步歌词。</p>
+              <span class="feature-num" data-i18n="f2Num">02 / 播放</span>
+              <h3 data-i18n="f2Title">画廊与大图播放</h3>
+              <p data-i18n="f2Desc">支持画廊和列表两种视图。点左下角封面进入大图播放页，滚轮或方向键就能切歌，支持同步歌词。</p>
               <button class="try-btn" type="button" data-try="slot2">试一试 →</button>
             </div>
             <div class="feature-slot" id="slot2">
@@ -2133,9 +2169,9 @@
 
           <div class="feature-row reveal">
             <div class="feature-text">
-              <span class="feature-num">03 / 整理</span>
-              <h3>收藏集与标签</h3>
-              <p>支持多层嵌套收藏集（可自定义封面）和标签分类。把歌曲拖到左侧栏即可归类，右键可直接编辑元数据、封面和内嵌歌词。</p>
+              <span class="feature-num" data-i18n="f3Num">03 / 整理</span>
+              <h3 data-i18n="f3Title">收藏集与标签</h3>
+              <p data-i18n="f3Desc">支持多层嵌套收藏集（可自定义封面）和标签分类。把歌曲拖到左侧栏即可归类，右键可直接编辑元数据、封面和内嵌歌词。</p>
               <button class="try-btn" type="button" data-try="slot3">试一试 →</button>
             </div>
             <div class="feature-slot" id="slot3">
@@ -2262,6 +2298,7 @@
             <div class="shortcut-item"><span>最小化到托盘</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>W</kbd></span></div>
             <div class="shortcut-item"><span>上一曲 / 下一曲</span><span class="shortcut-keys"><kbd>←</kbd> / <kbd>→</kbd></span></div>
             <div class="shortcut-item"><span>关闭详情页</span><span class="shortcut-keys"><kbd>↓</kbd></span></div>
+            <div class="shortcut-item"><span>全屏切换</span><span class="shortcut-keys"><kbd>F11</kbd></span></div>
           </div>
         </div>
       </div>
@@ -2270,44 +2307,46 @@
     <section id="download" class="snap-section reveal">
       <div class="container">
         <div class="section-head">
-          <h2>选择系统版本</h2>
-          <p id="releaseVersionHint">选择你的电脑系统下载对应安装包。</p>
+          <h2 data-i18n="dlTitle">选择系统版本</h2>
+          <p id="releaseVersionHint" data-i18n="dlSub">选择你的电脑系统下载对应安装包。</p>
         </div>
         <div class="download-layout" id="downloadLayout">
           <div class="download-grid">
             <div class="card download-card recommended">
               <div>
-                <h3>Windows (64位) <span class="tag">便携版</span></h3>
-                <p style="margin-top: 8px;">解压即用，内置播放组件，无需安装。</p>
+                <h3>Windows (64-bit) <span class="tag" data-i18n="winTag">便携版</span></h3>
+                <p style="margin-top: 8px;" data-i18n="winDesc">解压即用，内置播放组件，无需安装。</p>
               </div>
               <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                <a id="winDownloadBtn" class="btn btn-primary" style="flex:1;" href="https://github.com/meelo-shi/Kapok/releases/latest">
+                <a id="winDownloadBtn" class="btn btn-primary" style="flex:1;" href="https://github.com/meelo-shi/Kapok/releases/latest" data-i18n="dlZip">
                   下载 .zip
                 </a>
-                <button class="btn btn-secondary" type="button" data-install="win">安装说明</button>
+                <button class="btn btn-secondary" type="button" data-install="win" data-i18n="installGuideBtn">安装说明</button>
               </div>
             </div>
 
             <div class="card download-card">
               <div>
-                <h3>Linux (64位)</h3>
-                <p style="margin-top: 8px;">提供 Debian/Ubuntu 的 .deb 与通用 .AppImage。</p>
+                <h3>Linux (64-bit)</h3>
+                <p style="margin-top: 8px;" data-i18n="linuxDesc">提供 Debian/Ubuntu 的 .deb 与通用 .AppImage。</p>
               </div>
               <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                <a id="debDownloadBtn" class="btn btn-secondary" style="flex:1;" href="https://github.com/meelo-shi/Kapok/releases/latest">下载 .deb</a>
-                <a id="appimageDownloadBtn" class="btn btn-secondary" style="flex:1;" href="https://github.com/meelo-shi/Kapok/releases/latest">下载 .AppImage</a>
-                <button class="btn btn-secondary" type="button" data-install="linux">安装说明</button>
+                <a id="debDownloadBtn" class="btn btn-secondary" style="flex:1;" href="https://github.com/meelo-shi/Kapok/releases/latest" data-i18n="dlDeb">下载 .deb</a>
+                <a id="appimageDownloadBtn" class="btn btn-secondary" style="flex:1;" href="https://github.com/meelo-shi/Kapok/releases/latest" data-i18n="dlAppImage">下载 .AppImage</a>
+                <button class="btn btn-secondary" type="button" data-install="linux" data-i18n="installGuideBtn">安装说明</button>
               </div>
             </div>
           </div>
 
           <aside class="install-inline-panel" id="installDrawer" aria-hidden="true">
             <div class="install-inline-inner">
-              <div class="install-drawer-head">
-                <h3 id="installDrawerTitle">Windows 安装说明</h3>
-                <button class="icon-btn" id="installDrawerClose" type="button" style="width:28px; height:28px; font-size:14px;" aria-label="收起">×</button>
+              <div class="install-inline-card">
+                <div class="install-drawer-head">
+                  <h3 id="installDrawerTitle">Windows 安装说明</h3>
+                  <button class="icon-btn" id="installDrawerClose" type="button" style="width:28px; height:28px; font-size:14px;" aria-label="收起">×</button>
+                </div>
+                <ul class="steps" id="installDrawerBody"></ul>
               </div>
-              <ul class="steps" id="installDrawerBody"></ul>
             </div>
           </aside>
         </div>
@@ -2317,70 +2356,70 @@
     <section id="faq" class="snap-section reveal">
       <div class="container">
         <div class="section-head">
-          <h2>常见问题</h2>
+          <h2 data-i18n="faqTitle">常见问题</h2>
         </div>
         <div class="faq-list" id="faqList">
           <div class="faq-item">
             <button class="faq-trigger" type="button" aria-expanded="false">
-              <span>Windows 首次打开提示“Windows 已保护你的电脑”怎么办？</span>
+              <span data-i18n="q1">Windows 首次打开提示“Windows 已保护你的电脑”怎么办？</span>
               <span class="faq-chevron" aria-hidden="true">›</span>
             </button>
             <div class="faq-content"><div class="faq-content-inner">
-              <p>因为 Kapok 是个人免费开源软件，没有购买商业代码签名证书，Windows Defender 首次运行时可能会弹出提示。点击弹窗中的 <strong>「更多信息」→「仍要运行」</strong> 即可正常打开。</p>
+              <p data-i18n-html="a1">因为 Kapok 是个人免费开源软件，没有购买商业代码签名证书，Windows Defender 首次运行时可能会弹出提示。点击弹窗中的 <strong>「更多信息」→「仍要运行」</strong> 即可正常打开。</p>
             </div></div>
           </div>
           <div class="faq-item">
             <button class="faq-trigger" type="button" aria-expanded="false">
-              <span>怎么把电脑里的音乐导入 Kapok？</span>
+              <span data-i18n="q2">怎么把电脑里的音乐导入 Kapok？</span>
               <span class="faq-chevron" aria-hidden="true">›</span>
             </button>
             <div class="faq-content"><div class="faq-content-inner">
-              <p>直接把本地音乐文件夹或音频文件拖进 Kapok 窗口即可。后续也可以在左下角 <strong>设置 → 曲库 → 曲库来源</strong> 中随时添加或移除文件夹。</p>
+              <p data-i18n-html="a2">直接把本地音乐文件夹或音频文件拖进 Kapok 窗口即可。后续也可以在左下角 <strong>设置 → 曲库 → 曲库来源</strong> 中随时添加或移除文件夹。</p>
             </div></div>
           </div>
           <div class="faq-item">
             <button class="faq-trigger" type="button" aria-expanded="false">
-              <span>如何用「收藏集」和「标签」整理大量本地音乐？</span>
+              <span data-i18n="q3">如何用「收藏集」和「标签」整理大量本地音乐？</span>
               <span class="faq-chevron" aria-hidden="true">›</span>
             </button>
             <div class="faq-content"><div class="faq-content-inner">
-              <p>点击左侧栏「收藏集」或「标签」右侧的 <strong>+</strong> 即可新建分类（收藏集支持多层嵌套，右键收藏集还可以自定义封面）。把任意歌曲直接拖拽到左侧的收藏集、标签或「我喜欢的」上即可完成归类，每首歌最多支持添加 5 个标签。</p>
+              <p data-i18n-html="a3">点击左侧栏「收藏集」或「标签」右侧的 <strong>+</strong> 即可新建分类（收藏集支持多层嵌套，右键收藏集还可以自定义封面）。把任意歌曲直接拖拽到左侧的收藏集、标签或「我喜欢的」上即可完成归类，每首歌最多支持添加 5 个标签。</p>
             </div></div>
           </div>
           <div class="faq-item">
             <button class="faq-trigger" type="button" aria-expanded="false">
-              <span>右键歌曲能做什么？「编辑...」里都支持改什么？</span>
+              <span data-i18n="q4">右键歌曲能做什么？「编辑...」里都支持改什么？</span>
               <span class="faq-chevron" aria-hidden="true">›</span>
             </button>
             <div class="faq-content"><div class="faq-content-inner">
-              <p>右键任意歌曲是 Kapok 最全的曲库管理入口：点击 <strong>「编辑...」</strong> 可以完整编辑音频文件的元数据（歌名、歌手、专辑歌手、专辑、作曲家、年份、流派、音轨号/总音轨、碟号/总碟数、注释），并支持直接<strong>更换或移除内嵌封面</strong>、<strong>导入或移除内嵌歌词</strong>。此外，右键菜单还支持<strong>自定义标签</strong>、<strong>查看音频频谱</strong>（方便鉴别真假无损）、移动到文件夹以及在文件管理器中定位。</p>
+              <p data-i18n-html="a4">右键任意歌曲是 Kapok 最全的曲库管理入口：点击 <strong>「编辑...」</strong> 可以完整编辑音频文件的元数据（歌名、歌手、专辑歌手、专辑、作曲家、年份、流派、音轨号/总音轨、碟号/总碟数、注释），并支持直接<strong>更换或移除内嵌封面</strong>、<strong>导入或移除内嵌歌词</strong>。此外，右键菜单还支持<strong>自定义标签</strong>、<strong>查看音频频谱</strong>（方便鉴别真假无损）、移动到文件夹以及在文件管理器中定位。</p>
             </div></div>
           </div>
           <div class="faq-item">
             <button class="faq-trigger" type="button" aria-expanded="false">
-              <span>文件夹里新增了歌曲，需要手动重新导入吗？</span>
+              <span data-i18n="q5">文件夹里新增了歌曲，需要手动重新导入吗？</span>
               <span class="faq-chevron" aria-hidden="true">›</span>
             </button>
             <div class="faq-content"><div class="faq-content-inner">
-              <p>不需要。Kapok 会自动监听你添加过的本地音乐目录，往文件夹里放入新歌后曲库会自动同步更新；你也可以随时在 <strong>设置 → 曲库 → 曲库来源</strong> 中管理监听目录。</p>
+              <p data-i18n-html="a5">不需要。Kapok 会自动监听你添加过的本地音乐目录，往文件夹里放入新歌后曲库会自动同步更新；你也可以随时在 <strong>设置 → 曲库 → 曲库来源</strong> 中管理监听目录。</p>
             </div></div>
           </div>
           <div class="faq-item">
             <button class="faq-trigger" type="button" aria-expanded="false">
-              <span>移除曲库来源会删除我硬盘里的歌曲吗？</span>
+              <span data-i18n="q6">移除曲库来源会删除我硬盘里的歌曲吗？</span>
               <span class="faq-chevron" aria-hidden="true">›</span>
             </button>
             <div class="faq-content"><div class="faq-content-inner">
-              <p>不会。移除曲库来源或删除收藏集，只会影响播放器里的列表，绝不会删除或移动你硬盘里的原始音频文件。</p>
+              <p data-i18n="a6">不会。移除曲库来源或删除收藏集，只会影响播放器里的列表，绝不会删除或移动你硬盘里的原始音频文件。</p>
             </div></div>
           </div>
           <div class="faq-item">
             <button class="faq-trigger" type="button" aria-expanded="false">
-              <span>如何导入歌词？</span>
+              <span data-i18n="q7">如何导入歌词？</span>
               <span class="faq-chevron" aria-hidden="true">›</span>
             </button>
             <div class="faq-content"><div class="faq-content-inner">
-              <p>点击左下角封面进入大图播放页后，在右侧歌词区域点击鼠标右键，即可手动导入 <code>.lrc</code> 或 <code>.txt</code> 歌词文件。</p>
+              <p data-i18n-html="a7">点击左下角封面进入大图播放页后，在右侧歌词区域点击鼠标右键，即可手动导入 <code>.lrc</code> 或 <code>.txt</code> 歌词文件。</p>
             </div></div>
           </div>
         </div>
@@ -2389,12 +2428,50 @@
   </main>
 
   <footer>
-    <div class="container footer-inner">
-      <div>Kapok · 开源协议 AGPL-3.0</div>
-      <div class="footer-links">
-        <a href="https://github.com/meelo-shi/Kapok" target="_blank" rel="noopener">GitHub 源码</a>
-        <a href="https://github.com/meelo-shi/Kapok/releases" target="_blank" rel="noopener">所有历史版本</a>
-        <a href="https://github.com/meelo-shi/Kapok/issues" target="_blank" rel="noopener">反馈问题</a>
+    <div class="container">
+      <div class="kapok-machine-wrap">
+        <svg class="kapok-machine" id="kapokMachine" viewBox="0 0 410 136" aria-label="木棉齿轮唱片机彩蛋">
+          <!-- 精确同模数咬合木棉齿轮组（由 JS 按机械公式生成） -->
+          <g id="gearTrain"></g>
+
+          <!-- 最右侧：黑胶唱片（由 JS 对齐位置与旋转） -->
+          <g id="vinylDisc" transform="translate(310, 68)">
+            <circle r="50" fill="#14161b" stroke="#2c303a" stroke-width="1.5"/>
+            <circle r="42" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
+            <circle r="34" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="1"/>
+            <circle r="26" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
+            <path d="M -31 -25 A 40 40 0 0 1 20 -35" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M 27 27 A 38 38 0 0 1 -18 33" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="2" stroke-linecap="round"/>
+            <circle r="15.5" fill="#f09336"/>
+            <circle r="10" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="1"/>
+            <circle cx="5.5" cy="-4.5" r="2" fill="#16181c" opacity="0.55"/>
+            <circle r="3.6" fill="#16181c"/>
+          </g>
+
+          <!-- 极简唱针 -->
+          <g transform="translate(368, 22)">
+            <circle r="5" fill="#3a3f4b" stroke="#7a8090" stroke-width="1.2"/>
+            <path d="M 0 0 L -11 32 L -22 44" fill="none" stroke="#a6adbb" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="-22" cy="44" r="2.4" fill="#f09336"/>
+          </g>
+
+          <!-- 手摇曲柄摇杆（最顶层，小巧金属灰把手） -->
+          <g class="crank-handle" id="crankHandle" transform="translate(64, 68)">
+            <line x1="0" y1="0" x2="-32" y2="-20" stroke="#d0d5e0" stroke-width="3.5" stroke-linecap="round"/>
+            <circle cx="0" cy="0" r="3.2" fill="#d0d5e0"/>
+            <circle cx="-32" cy="-20" r="6.5" fill="#6b7280" stroke="#d0d5e0" stroke-width="1.8"/>
+            <circle cx="-32" cy="-20" r="18" fill="transparent"/>
+          </g>
+        </svg>
+      </div>
+
+      <div class="footer-inner">
+        <div data-i18n="footerLicense">Kapok · 开源协议 AGPL-3.0</div>
+        <div class="footer-links">
+        <a href="https://github.com/meelo-shi/Kapok" target="_blank" rel="noopener" data-i18n="footerGithub">GitHub 源码</a>
+        <a href="https://github.com/meelo-shi/Kapok/releases" target="_blank" rel="noopener" data-i18n="footerReleases">所有历史版本</a>
+        <a href="https://github.com/meelo-shi/Kapok/issues" target="_blank" rel="noopener" data-i18n="footerIssues">反馈问题</a>
+        </div>
       </div>
     </div>
   </footer>
@@ -2541,12 +2618,25 @@
 
       const idx = getCurrentSectionIndex();
       const dir = e.deltaY > 0 ? 1 : -1;
+      const maxScrollY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+
+      // 已经在最后一段且继续往下滚时，滑到页面最底部以完整露出页脚
+      if (idx === snapSections.length - 1 && dir > 0) {
+        if (window.scrollY < maxScrollY - 4) {
+          isSectionScrolling = true;
+          smoothScrollToY(maxScrollY, 360);
+          clearTimeout(wheelTimer);
+          wheelTimer = setTimeout(() => { isSectionScrolling = false; }, 420);
+        }
+        return;
+      }
+
       const nextIdx = Math.max(0, Math.min(snapSections.length - 1, idx + dir));
       if (nextIdx === idx) return;
 
       isSectionScrolling = true;
       const targetEl = snapSections[nextIdx];
-      const targetY = Math.max(0, targetEl.offsetTop);
+      const targetY = Math.min(maxScrollY, Math.max(0, targetEl.offsetTop));
       smoothScrollToY(targetY, 460);
 
       clearTimeout(wheelTimer);
@@ -2611,7 +2701,8 @@
         if (!slot) return;
         const isInteractive = slot.classList.toggle("interactive");
         btn.classList.toggle("active", isInteractive);
-        btn.textContent = isInteractive ? "← 返回演示图" : "试一试 →";
+        const d = I18N[currentLang] || I18N.zh;
+        btn.textContent = isInteractive ? d.backBtn : d.tryBtn;
       });
     });
 
@@ -3080,6 +3171,434 @@
         btn.setAttribute("aria-expanded", String(isOpen));
       });
     });
+
+    // 页脚木棉齿轮唱片机彩蛋（同模数精确机械咬合 + 厚重阻尼手感）
+    const kapokMachine = document.getElementById("kapokMachine");
+    const gearTrain = document.getElementById("gearTrain");
+    const crankHandle = document.getElementById("crankHandle");
+    const vinylDisc = document.getElementById("vinylDisc");
+
+    // 统一模数 M=7.2，顺序：大(8瓣) → 中(6瓣) → 小(5瓣) → 中(6瓣) → 小(5瓣)，保持圆润饱满木棉花瓣
+    const M = 7.2;
+    const gearSpecs = [
+      { z: 8, linkDeg: 0,   c1: "#f09336", c2: "#e07f24" }, // 大
+      { z: 6, linkDeg: -18, c1: "#e07f24", c2: "#f09336" }, // 中（偏上）
+      { z: 5, linkDeg: 26,  c1: "#ffba6b", c2: "#f09336" }, // 小（偏下）
+      { z: 6, linkDeg: -22, c1: "#f09336", c2: "#e07f24" }, // 中（偏上）
+      { z: 5, linkDeg: 22,  c1: "#ffba6b", c2: "#f09336" }, // 小（偏下）
+    ];
+
+    const gears = [];
+    const svgNS = "http://www.w3.org/2000/svg";
+
+    gearSpecs.forEach((spec, idx) => {
+      const rPitch = (M * spec.z) / 2;
+      let cx = 62;
+      let cy = 68;
+      let dir = 1;
+      let phase = 0;
+
+      if (idx > 0) {
+        const prev = gears[idx - 1];
+        const dist = (prev.rPitch + rPitch) * 0.94;
+        const rad = (spec.linkDeg * Math.PI) / 180;
+        cx = prev.cx + dist * Math.cos(rad);
+        cy = prev.cy + dist * Math.sin(rad);
+        dir = -prev.dir;
+        // 花瓣 t=0 在 0°（正右方），按标准啮合公式递推：齿尖严格插进相邻齿谷
+        phase = spec.linkDeg + 180 + (180 / spec.z) - (prev.z / spec.z) * (prev.phase - spec.linkDeg);
+      }
+
+      const g = document.createElementNS(svgNS, "g");
+      const rTip = rPitch + M * 0.48;
+      const hubR = Math.max(4.5, rPitch * 0.3);
+      // 还原 Kapok Logo 的饱满宽花瓣比例，花瓣 t=0 沿 0°（正右方）绘制以严格对齐啮合相位
+      const petalLen = rTip - hubR * 0.3;
+      const petalCx = hubR * 0.3 + petalLen * 0.5;
+      const petalRx = petalLen * 0.52;
+      const petalRy = Math.min(petalRx * 0.58, M * 0.66);
+
+      for (let t = 0; t < spec.z; t++) {
+        const ell = document.createElementNS(svgNS, "ellipse");
+        const deg = (t * 360) / spec.z;
+        ell.setAttribute("cx", petalCx.toFixed(1));
+        ell.setAttribute("cy", "0");
+        ell.setAttribute("rx", petalRx.toFixed(1));
+        ell.setAttribute("ry", petalRy.toFixed(1));
+        const fillColor = (idx === 0 && (t === 0 || t === 4))
+          ? "#ffba6b"
+          : (t % 2 === 0 ? spec.c1 : spec.c2);
+        ell.setAttribute("fill", fillColor);
+        ell.setAttribute("transform", `rotate(${deg.toFixed(2)})`);
+        g.appendChild(ell);
+      }
+
+      // 木棉黑色花心与白色花蕊点
+      const hub = document.createElementNS(svgNS, "circle");
+      hub.setAttribute("r", hubR.toFixed(1));
+      hub.setAttribute("fill", "#16181c");
+      g.appendChild(hub);
+
+      const pin = document.createElementNS(svgNS, "circle");
+      pin.setAttribute("r", Math.max(1.4, hubR * 0.36).toFixed(1));
+      pin.setAttribute("fill", "#f0f1f4");
+      g.appendChild(pin);
+
+      gearTrain.appendChild(g);
+      gears.push({ ...spec, cx, cy, rPitch, dir, phase, el: g });
+    });
+
+    // 把黑胶唱片精准贴合在最后一个小齿轮右侧
+    const lastGear = gears[gears.length - 1];
+    const vinylCx = lastGear.cx + lastGear.rPitch + 51;
+    const vinylCy = 68;
+    const needleGroup = kapokMachine.querySelector('g[transform^="translate(368"]');
+    if (needleGroup) needleGroup.setAttribute("transform", `translate(${(vinylCx + 58).toFixed(1)}, 22)`);
+
+    let angle = 0;       // 主动轮角度（度）
+    let velocity = 0;    // 角速度（度/帧）
+    let draggingCrank = false;
+    let lastPointerAngle = 0;
+
+    // 手摇八音盒音频引擎（Web Audio API 合成清脆八音盒音色，零外部音频文件）
+    let audioCtx = null;
+    // 《小星星》完整曲谱（0 为每句间的空拍，节奏更自然）
+    const melody = [
+      // 一闪一闪亮晶晶，满天都是小星星
+      523.25, 523.25, 783.99, 783.99, 880.00, 880.00, 783.99, 0,
+      698.46, 698.46, 659.25, 659.25, 587.33, 587.33, 523.25, 0,
+      // 挂在天空放光明，好像许多小眼睛
+      783.99, 783.99, 698.46, 698.46, 659.25, 659.25, 587.33, 0,
+      783.99, 783.99, 698.46, 698.46, 659.25, 659.25, 587.33, 0,
+      // 一闪一闪亮晶晶，满天都是小星星
+      523.25, 523.25, 783.99, 783.99, 880.00, 880.00, 783.99, 0,
+      698.46, 698.46, 659.25, 659.25, 587.33, 587.33, 523.25, 0,
+    ];
+    let melodyStep = 0;
+    const petalStepDeg = 360 / lastGear.z; // 最后一个 5 瓣小木棉每转 72° 有一片花瓣触碰唱片边缘
+    let lastContactSlot = Math.floor(lastGear.phase / petalStepDeg);
+
+    function playMusicBoxNote(freq) {
+      try {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          audioCtx = new AC();
+        }
+        if (audioCtx.state === "suspended") audioCtx.resume();
+
+        const now = audioCtx.currentTime;
+        const osc1 = audioCtx.createOscillator();
+        const osc2 = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        osc1.type = "sine";
+        osc1.frequency.setValueAtTime(freq, now);
+        // 柔和的八度泛音，模拟金属八音盒清脆共鸣
+        osc2.type = "triangle";
+        osc2.frequency.setValueAtTime(freq * 2, now);
+
+        const g2 = audioCtx.createGain();
+        g2.gain.setValueAtTime(0.14, now);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.16, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.85);
+
+        osc1.connect(gain);
+        osc2.connect(g2);
+        g2.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc1.start(now);
+        osc2.start(now);
+        osc1.stop(now + 0.9);
+        osc2.stop(now + 0.9);
+      } catch (_) {}
+    }
+
+    function checkGearVinylContact() {
+      const z0 = gears[0].z;
+      const lastRot = lastGear.phase + lastGear.dir * angle * (z0 / lastGear.z);
+      const slot = Math.floor(lastRot / petalStepDeg);
+      if (slot !== lastContactSlot) {
+        const rawDiff = slot - lastContactSlot;
+        // 顺时针摇动为正向 (+1)，逆时针倒摇为倒放 (-1)
+        const playDir = (rawDiff * lastGear.dir) > 0 ? 1 : -1;
+        const steps = Math.min(3, Math.abs(rawDiff));
+        lastContactSlot = slot;
+        for (let i = 0; i < steps; i++) {
+          if (playDir < 0) {
+            melodyStep = (melodyStep - 1 + melody.length) % melody.length;
+          }
+          const freq = melody[melodyStep % melody.length];
+          if (playDir > 0) {
+            melodyStep = (melodyStep + 1) % melody.length;
+          }
+          if (freq > 0) {
+            playMusicBoxNote(freq);
+            spawnMusicNote();
+          }
+        }
+      }
+    }
+
+    function getPointerAngle(e) {
+      const rect = kapokMachine.getBoundingClientRect();
+      const cx = rect.left + (gears[0].cx / 410) * rect.width;
+      const cy = rect.top + (gears[0].cy / 136) * rect.height;
+      return Math.atan2(e.clientY - cy, e.clientX - cx) * (180 / Math.PI);
+    }
+
+    function spawnMusicNote() {
+      const rect = kapokMachine.getBoundingClientRect();
+      const x = rect.left + (vinylCx / 410) * rect.width + (Math.random() * 26 - 13);
+      const y = rect.top + 14;
+      const note = document.createElement("span");
+      note.className = "music-note-pop";
+      note.textContent = Math.random() > 0.5 ? "♪" : "♫";
+      note.style.left = `${x}px`;
+      note.style.top = `${y}px`;
+      note.style.setProperty("--nx", `${Math.round(Math.random() * 34 - 17)}px`);
+      document.body.appendChild(note);
+      setTimeout(() => note.remove(), 1550);
+    }
+
+    function renderGears() {
+      const z0 = gears[0].z;
+      gears.forEach((g) => {
+        const rot = g.phase + g.dir * angle * (z0 / g.z);
+        g.el.setAttribute("transform", `translate(${g.cx.toFixed(1)}, ${g.cy.toFixed(1)}) rotate(${rot.toFixed(2)})`);
+      });
+      crankHandle.setAttribute("transform", `translate(${gears[0].cx.toFixed(1)}, ${gears[0].cy.toFixed(1)}) rotate(${angle.toFixed(2)})`);
+      const vinylRot = -lastGear.dir * angle * (z0 / (50 / (M / 2)));
+      vinylDisc.setAttribute("transform", `translate(${vinylCx.toFixed(1)}, ${vinylCy}) rotate(${vinylRot.toFixed(2)})`);
+    }
+
+    let movedDuringDrag = false;
+
+    crankHandle.addEventListener("pointerdown", (e) => {
+      draggingCrank = true;
+      movedDuringDrag = false;
+      velocity = 0;
+      lastPointerAngle = getPointerAngle(e);
+      crankHandle.setPointerCapture(e.pointerId);
+    });
+
+    window.addEventListener("pointermove", (e) => {
+      if (!draggingCrank) return;
+      const cur = getPointerAngle(e);
+      let delta = cur - lastPointerAngle;
+      if (delta > 180) delta -= 360;
+      if (delta < -180) delta += 360;
+      if (Math.abs(delta) > 0.5) movedDuringDrag = true;
+      // 摇杆 1:1 紧跟鼠标角度转动，并在末级小齿轮花瓣触碰唱片瞬间发声
+      angle += delta;
+      velocity = delta * 0.85;
+      lastPointerAngle = cur;
+      checkGearVinylContact();
+      renderGears();
+    });
+
+    window.addEventListener("pointerup", () => {
+      if (!draggingCrank) return;
+      draggingCrank = false;
+    });
+
+    // 仅纯点击（未拖动）时才轻推一下，避免拖完松手误触发
+    crankHandle.addEventListener("click", () => {
+      if (movedDuringDrag) return;
+      if (Math.abs(velocity) < 1.5) velocity = 7.5;
+    });
+
+    renderGears();
+
+    function machineLoop() {
+      if (!draggingCrank && Math.abs(velocity) > 0.04) {
+        angle += velocity;
+        checkGearVinylContact();
+        velocity *= 0.945; // 适中惯性阻尼，松手顺畅滑停
+        renderGears();
+      }
+      requestAnimationFrame(machineLoop);
+    }
+    requestAnimationFrame(machineLoop);
+
+    // ===== 中 / 英文一键切换 =====
+    const I18N = {
+      zh: {
+        pageTitle: "Kapok — 极简轻量的本地桌面音乐播放器",
+        navFeatures: "主要功能",
+        navManual: "使用手册",
+        navDownload: "下载",
+        navFaq: "常见问题",
+        heroTitle: '为本地音乐而生的<br />极简<span class="title-highlight">桌面播放器</span>',
+        ctaGet: "获取 Kapok",
+        ctaExplore: "看看有什么",
+        heroFootnote: "免费 · 开源 · 无广告 · AGPL-3.0",
+        tabGallery: "画廊视图",
+        tabTransparent: "透明窗口 & 自定义背景",
+        f1Num: "01 / 外观",
+        f1Title: "外观自定义",
+        f1Desc: "无边框窗口，支持浅色 / 深色切换和 6 套主题色。可以换背景图、调窗口透明度，也支持自定义 <code>custom.css</code>。",
+        f2Num: "02 / 播放",
+        f2Title: "画廊与大图播放",
+        f2Desc: "支持画廊和列表两种视图。点左下角封面进入大图播放页，滚轮或方向键就能切歌，支持同步歌词。",
+        f3Num: "03 / 整理",
+        f3Title: "收藏集与标签",
+        f3Desc: "支持多层嵌套收藏集（可自定义封面）和标签分类。把歌曲拖到左侧栏即可归类，右键可直接编辑元数据、封面和内嵌歌词。",
+        tryBtn: "试一试 →",
+        backBtn: "← 返回演示图",
+        dlTitle: "选择系统版本",
+        dlSub: "选择你的电脑系统下载对应安装包。",
+        winTag: "便携版",
+        winDesc: "解压即用，内置播放组件，无需安装。",
+        linuxDesc: "提供 Debian/Ubuntu 的 .deb 与通用 .AppImage。",
+        dlZip: "下载 .zip",
+        dlDeb: "下载 .deb",
+        dlAppImage: "下载 .AppImage",
+        installGuideBtn: "安装说明",
+        faqTitle: "常见问题",
+        q1: "Windows 首次打开提示“Windows 已保护你的电脑”怎么办？",
+        a1: "因为 Kapok 是个人免费开源软件，没有购买商业代码签名证书，Windows Defender 首次运行时可能会弹出提示。点击弹窗中的 <strong>「更多信息」→「仍要运行」</strong> 即可正常打开。",
+        q2: "怎么把电脑里的音乐导入 Kapok？",
+        a2: "直接把本地音乐文件夹或音频文件拖进 Kapok 窗口即可。后续也可以在左下角 <strong>设置 → 曲库 → 曲库来源</strong> 中随时添加或移除文件夹。",
+        q3: "如何用「收藏集」和「标签」整理大量本地音乐？",
+        a3: "点击左侧栏「收藏集」或「标签」右侧的 <strong>+</strong> 即可新建分类（收藏集支持多层嵌套，右键收藏集还可以自定义封面）。把任意歌曲直接拖拽到左侧的收藏集、标签或「我喜欢的」上即可完成归类，每首歌最多支持添加 5 个标签。",
+        q4: "右键歌曲能做什么？「编辑...」里都支持改什么？",
+        a4: "右键任意歌曲是 Kapok 最全的曲库管理入口：点击 <strong>「编辑...」</strong> 可以完整编辑音频文件的元数据（歌名、歌手、专辑歌手、专辑、作曲家、年份、流派、音轨号/总音轨、碟号/总碟数、注释），并支持直接<strong>更换或移除内嵌封面</strong>、<strong>导入或移除内嵌歌词</strong>。此外，右键菜单还支持<strong>自定义标签</strong>、<strong>查看音频频谱</strong>（方便鉴别真假无损）、移动到文件夹以及在文件管理器中定位。",
+        q5: "文件夹里新增了歌曲，需要手动重新导入吗？",
+        a5: "不需要。Kapok 会自动监听你添加过的本地音乐目录，往文件夹里放入新歌后曲库会自动同步更新；你也可以随时在 <strong>设置 → 曲库 → 曲库来源</strong> 中管理监听目录。",
+        q6: "移除曲库来源会删除我硬盘里的歌曲吗？",
+        a6: "不会。移除曲库来源或删除收藏集，只会影响播放器里的列表，绝不会删除或移动你硬盘里的原始音频文件。",
+        q7: "如何导入歌词？",
+        a7: "点击左下角封面进入大图播放页后，在右侧歌词区域点击鼠标右键，即可手动导入 <code>.lrc</code> 或 <code>.txt</code> 歌词文件。",
+        footerLicense: "Kapok · 开源协议 AGPL-3.0",
+        footerGithub: "GitHub 源码",
+        footerReleases: "所有历史版本",
+        footerIssues: "反馈问题",
+        installWinTitle: "Windows 安装说明",
+        installWinItems: [
+          "• 绿色便携版，已内置 <code>libmpv-2.dll</code>，解压即用，不写注册表",
+          "• 个人开源未签名，首次运行若触发 SmartScreen 拦截，点「更多信息」→「仍要运行」",
+          "• 升级版本时直接覆盖原程序文件即可，曲库与配置会自动保留",
+        ],
+        installLinuxTitle: "Linux 安装说明",
+        installLinuxItems: [
+          "• <code>.deb</code> 依赖 <code>libmpv2 | libmpv1</code> 与系统托盘库，<code>apt install</code> 会自动补齐",
+          "• <code>.AppImage</code> 需赋予可执行权限（<code>chmod +x</code>），同样依赖系统 <code>libmpv</code>",
+        ],
+      },
+      en: {
+        pageTitle: "Kapok — Minimalist Local Desktop Music Player",
+        navFeatures: "Features",
+        navManual: "Guide",
+        navDownload: "Download",
+        navFaq: "FAQ",
+        heroTitle: 'A Minimalist<br /><span class="title-highlight">Desktop Music Player</span>',
+        ctaGet: "Get Kapok",
+        ctaExplore: "See what's inside",
+        heroFootnote: "Free · Open Source · Ad-Free · AGPL-3.0",
+        tabGallery: "Gallery View",
+        tabTransparent: "Transparent & Custom BG",
+        f1Num: "01 / APPEARANCE",
+        f1Title: "Custom Appearance",
+        f1Desc: "Frameless window with smooth Light / Dark cross-fade, 6 accent palettes, custom background image, adjustable opacity, and <code>custom.css</code>.",
+        f2Num: "02 / PLAYBACK",
+        f2Title: "Gallery & Large-Cover View",
+        f2Desc: "Switch between Gallery and List views. Click any cover to open the large-cover Now Playing view with horizontal slides and synced lyrics.",
+        f3Num: "03 / ORGANIZE",
+        f3Title: "Collections & Tags",
+        f3Desc: "Organize local music with nested collections (custom covers) and tags. Drag tracks to the sidebar to sort, or right-click to edit tags, covers & lyrics.",
+        tryBtn: "Try it →",
+        backBtn: "← Back to preview",
+        dlTitle: "Choose Your Platform",
+        dlSub: "Select your operating system to download the latest release.",
+        winTag: "Portable",
+        winDesc: "Extract and play immediately with bundled libmpv. No installer needed.",
+        linuxDesc: "Provides .deb for Debian/Ubuntu and universal .AppImage.",
+        dlZip: "Download .zip",
+        dlDeb: "Download .deb",
+        dlAppImage: "Download .AppImage",
+        installGuideBtn: "Install Guide",
+        faqTitle: "FAQ",
+        q1: "Windows shows \"Windows protected your PC\" on first launch?",
+        a1: "Because Kapok is a free personal open-source project without a paid commercial code-signing certificate, Windows SmartScreen may warn on first run. Click <strong>More info → Run anyway</strong> to launch.",
+        q2: "How do I import my local music into Kapok?",
+        a2: "Simply drag and drop folders or audio files directly into the Kapok window. You can also manage watched folders anytime under <strong>Settings → Library → Library Sources</strong>.",
+        q3: "How do Collections and Tags work?",
+        a3: "Click <strong>+</strong> next to Collections or Tags in the sidebar to create them (collections support nesting and custom covers via right-click). Drag any track onto a collection, tag, or Favorites to organize (up to 5 tags per track).",
+        q4: "What can I do from the right-click menu & \"Edit...\"?",
+        a4: "Right-clicking any track opens Kapok's full library toolkit: <strong>Edit...</strong> lets you edit metadata (title, artist, album artist, album, composer, year, genre, track/disc numbers, comments), <strong>replace/remove embedded covers</strong>, and <strong>embed/remove lyrics</strong>. The menu also includes custom tags, <strong>audio spectrogram</strong>, move to folder, and reveal in file manager.",
+        q5: "Do I need to re-import when adding new songs to a folder?",
+        a5: "No. Kapok automatically watches your added music folders and syncs new tracks in real time. Manage sources anytime under <strong>Settings → Library → Library Sources</strong>.",
+        q6: "Will removing a library source delete files on my disk?",
+        a6: "Never. Removing a source folder or collection only updates Kapok's library view and never deletes or moves your original audio files.",
+        q7: "How do I import lyrics?",
+        a7: "Open the large-cover Now Playing view, then right-click the lyrics panel to import local <code>.lrc</code> or <code>.txt</code> files.",
+        footerLicense: "Kapok · Licensed under AGPL-3.0",
+        footerGithub: "GitHub",
+        footerReleases: "All Releases",
+        footerIssues: "Report Issue",
+        installWinTitle: "Windows Install Guide",
+        installWinItems: [
+          "• Portable ZIP with bundled <code>libmpv-2.dll</code> — extract and run <code>Kapok.exe</code> directly.",
+          "• Unsigned open-source build: if SmartScreen appears on first run, click More info → Run anyway.",
+          "• To upgrade, simply overwrite the program files; your library and settings stay intact.",
+        ],
+        installLinuxTitle: "Linux Install Guide",
+        installLinuxItems: [
+          "• <code>.deb</code> depends on <code>libmpv2 | libmpv1</code> and appindicator; <code>apt install</code> resolves them automatically.",
+          "• <code>.AppImage</code> requires executable permission (<code>chmod +x</code>) and system <code>libmpv</code>.",
+        ],
+      },
+    };
+
+    const LANG_KEY = "kapok-site-lang";
+    const langToggleBtn = document.getElementById("langToggle");
+    let currentLang = localStorage.getItem(LANG_KEY) || ((navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en");
+
+    function applyLang(lang) {
+      currentLang = lang;
+      const dict = I18N[lang] || I18N.zh;
+      document.documentElement.lang = lang === "en" ? "en" : "zh-CN";
+      document.title = dict.pageTitle;
+      langToggleBtn.textContent = lang === "en" ? "中文" : "EN";
+
+      document.querySelectorAll("[data-i18n]").forEach((el) => {
+        const key = el.dataset.i18n;
+        if (dict[key] !== undefined) el.textContent = dict[key];
+      });
+      document.querySelectorAll("[data-i18n-html]").forEach((el) => {
+        const key = el.dataset.i18nHtml;
+        if (dict[key] !== undefined) el.innerHTML = dict[key];
+      });
+      document.querySelectorAll(".try-btn").forEach((btn) => {
+        const slot = document.getElementById(btn.dataset.try);
+        const active = slot && slot.classList.contains("interactive");
+        btn.textContent = active ? dict.backBtn : dict.tryBtn;
+      });
+
+      // 同步更新安装说明字典
+      installGuides.win.title = dict.installWinTitle;
+      installGuides.win.items = dict.installWinItems;
+      installGuides.linux.title = dict.installLinuxTitle;
+      installGuides.linux.items = dict.installLinuxItems;
+      if (activeInstallKey && installGuides[activeInstallKey]) {
+        installDrawerTitle.textContent = installGuides[activeInstallKey].title;
+        installDrawerBody.innerHTML = installGuides[activeInstallKey].items.map((s) => `<li>${s}</li>`).join("");
+      }
+
+      requestAnimationFrame(() => updateIndicator(currentSlide));
+    }
+
+    langToggleBtn.addEventListener("click", () => {
+      const next = currentLang === "zh" ? "en" : "zh";
+      localStorage.setItem(LANG_KEY, next);
+      applyLang(next);
+    });
+
+    applyLang(currentLang);
 
     // 自动拉取最新 GitHub Release 直链
     (async function fetchLatestRelease() {

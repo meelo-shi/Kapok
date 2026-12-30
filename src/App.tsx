@@ -4,7 +4,7 @@
  * listeners.
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { isTauri, winClose, winStartDragging, winToggleMaximize } from "./lib/tauri";
+import { isTauri, winClose, winStartDragging, winToggleFullscreen, winToggleMaximize } from "./lib/tauri";
 import { t } from "./theme/i18n";
 import { IconSidebarToggle } from "./theme/icons";
 import type { ContextMenuEntry, Track } from "./types/player";
@@ -81,6 +81,11 @@ export function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "w") {
         e.preventDefault();
         void winClose();
+        return;
+      }
+      if (e.key === "F11" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        void winToggleFullscreen();
         return;
       }
       if (!popupOpenRef.current && e.ctrlKey && e.key === "Tab") {
