@@ -372,6 +372,12 @@ export function Sidebar({ store, onContextMenu, onEditTrackTags }: SidebarProps)
         onClick: () => beginCollectionCreate(null),
       },
       {
+        id: "new-tag",
+        label: t(lang, "tagNew"),
+        icon: <IconTag size={15} />,
+        onClick: () => setCreatingTag(true),
+      },
+      {
         id: "add-folder",
         label: t(lang, "menuAddFolder"),
         icon: <IconFolderOutline size={15} />,
