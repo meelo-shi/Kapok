@@ -86,7 +86,7 @@ function NowPlayingLyricsPane({
     const container = scrollRef.current;
     const lineEl = activeLineRef.current;
     if (!container || !lineEl) return;
-    const targetTop = lineEl.offsetTop - container.clientHeight * 0.44 + lineEl.clientHeight / 2;
+    const targetTop = lineEl.offsetTop - container.clientHeight / 2 + lineEl.clientHeight / 2;
     container.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
   }, [activeTimestamp]);
 
