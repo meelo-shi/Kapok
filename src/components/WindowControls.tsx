@@ -16,7 +16,7 @@ export function WindowControls({ lang, settingsOpen, onToggleSettings }: WindowC
     <div className="topbar-right">
       <button
         type="button"
-        className={`icon-btn${settingsOpen ? " accent-active" : ""}`}
+        className={`icon-btn settings-gear-btn${settingsOpen ? " accent-active" : ""}`}
         title={t(lang, "tipSettings")}
         aria-label={t(lang, "tipSettings")}
         onClick={(e) => onToggleSettings(e.currentTarget.getBoundingClientRect())}
