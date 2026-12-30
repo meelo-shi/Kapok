@@ -8,7 +8,7 @@
     <ellipse cx="0" cy="-18" rx="9.5" ry="16" fill="#e88a2e" transform="rotate(144)"/>
     <ellipse cx="0" cy="-18" rx="9.5" ry="16" fill="#d9771d" transform="rotate(216)"/>
     <ellipse cx="0" cy="-18" rx="9.5" ry="16" fill="#e88a2e" transform="rotate(288)"/>
-    <circle r="9.5" fill="#faf7f2"/>
-    <circle r="3.8" fill="#3a352f"/>
+    <circle r="8.5" fill="#faf7f2"/>
+    <circle r="4.8" fill="#f4a63a"/>
   </g>
 </svg>
