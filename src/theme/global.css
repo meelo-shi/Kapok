@@ -2572,9 +2572,14 @@ input {
 [data-drop-hot="1"],
 .drop-target-hot {
   background: color-mix(in srgb, var(--accent) 16%, transparent) !important;
-  box-shadow: inset 0 0 0 2px var(--accent) !important;
-  outline: none !important;
+  outline: 2px solid var(--accent) !important;
+  outline-offset: -2px;
   border-radius: 8px;
+}
+
+[data-drop-hot="1"] > .sidebar-row,
+.drop-target-hot > .sidebar-row {
+  background: color-mix(in srgb, var(--accent) 16%, transparent) !important;
 }
 
 /* Subtle gray highlight on right-clicked playlist row / gallery card */
