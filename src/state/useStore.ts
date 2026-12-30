@@ -1912,6 +1912,39 @@ export function usePlayerStore() {
     setActiveTagFilter((cur) => (cur === tag ? null : cur));
   }, []);
 
+  const renameLibraryTag = useCallback((oldTag: string, rawNewTag: string) => {
+    const clean = rawNewTag.trim().replace(/^#+/, "");
+    if (!clean || clean === oldTag) return;
+    setTrackTags((prev) => {
+      let changed = false;
+      const copy: Record<string, string[]> = {};
+      for (const [tid, list] of Object.entries(prev)) {
+        if (list.includes(oldTag)) {
+          changed = true;
+          const next: string[] = [];
+          for (const x of list) {
+            const v = x === oldTag ? clean : x;
+            if (!next.includes(v)) next.push(v);
+          }
+          copy[tid] = next;
+        } else {
+          copy[tid] = list;
+        }
+      }
+      return changed ? copy : prev;
+    });
+    setTagOrder((prev) => {
+      const next: string[] = [];
+      for (const x of prev) {
+        const v = x === oldTag ? clean : x;
+        if (!next.includes(v)) next.push(v);
+      }
+      if (!next.includes(clean)) next.push(clean);
+      return next;
+    });
+    setActiveTagFilter((cur) => (cur === oldTag ? clean : cur));
+  }, []);
+
   const mapCols = (list: Collection[], fn: (c: Collection, depth: number) => Collection, depth = 0): Collection[] =>
     list.map((c) => {
       const next = fn(c, depth);
@@ -2122,6 +2155,7 @@ export function usePlayerStore() {
     createLibraryTag,
     removeTrackTag,
     deleteLibraryTag,
+    renameLibraryTag,
     reorderTags,
     lyrics: lyricsState.trackId === currentTrack?.id ? lyricsState.lines : [],
     lyricsTrackId: lyricsState.trackId,

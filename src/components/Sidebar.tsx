@@ -71,10 +71,21 @@ export function Sidebar({ store, ctxMenuOpen, onContextMenu, onEditTrackTags }: 
   const [renamingCollectionId, setRenamingCollectionId] = useState<string | null>(null);
   const [colDraft, setColDraft] = useState("");
   const [creatingTag, setCreatingTag] = useState(false);
+  const [renamingTag, setRenamingTag] = useState<string | null>(null);
+  const [renameTagDraft, setRenameTagDraft] = useState("");
+  const renameTagInputRef = useRef<HTMLInputElement>(null);
   const [ctxTargetKey, setCtxTargetKey] = useState<string | null>(null);
   useEffect(() => {
     if (!ctxMenuOpen) setCtxTargetKey(null);
   }, [ctxMenuOpen]);
+  useEffect(() => {
+    if (renamingTag) {
+      window.setTimeout(() => {
+        renameTagInputRef.current?.focus();
+        renameTagInputRef.current?.select();
+      }, 0);
+    }
+  }, [renamingTag]);
   const [newTagDraft, setNewTagDraft] = useState("");
   const newTagInputRef = useRef<HTMLInputElement>(null);
   const [tagDrag, setTagDrag] = useState<{
@@ -1154,11 +1165,20 @@ export function Sidebar({ store, ctxMenuOpen, onContextMenu, onEditTrackTags }: 
                               onClick: () => void store.importFilesToTag(tag),
                             },
                             {
+                              id: "rename-tag",
+                              label: t(lang, "plRename"),
+                              icon: <IconEdit size={14} />,
+                              separatorBefore: true,
+                              onClick: () => {
+                                setRenamingTag(tag);
+                                setRenameTagDraft(tag);
+                              },
+                            },
+                            {
                               id: "delete",
                               label: t(lang, "tagDelete"),
                               icon: <IconTrash size={14} />,
                               danger: true,
-                              separatorBefore: true,
                               onClick: () => store.deleteLibraryTag(tag),
                             },
                           ]);
@@ -1167,7 +1187,31 @@ export function Sidebar({ store, ctxMenuOpen, onContextMenu, onEditTrackTags }: 
                         <span className="sidebar-tag-icon">
                           <IconTag size={14} />
                         </span>
-                        <span className="sidebar-tag-name">{tag}</span>
+                        {renamingTag === tag ? (
+                          <input
+                            ref={renameTagInputRef}
+                            className="sidebar-inline-input"
+                            value={renameTagDraft}
+                            onClick={(e) => e.stopPropagation()}
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onChange={(e) => setRenameTagDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              e.stopPropagation();
+                              if (e.key === "Enter") {
+                                store.renameLibraryTag(tag, renameTagDraft);
+                                setRenamingTag(null);
+                              } else if (e.key === "Escape") {
+                                setRenamingTag(null);
+                              }
+                            }}
+                            onBlur={() => {
+                              store.renameLibraryTag(tag, renameTagDraft);
+                              setRenamingTag(null);
+                            }}
+                          />
+                        ) : (
+                          <span className="sidebar-tag-name">{tag}</span>
+                        )}
                         <span className="sidebar-col-tail">
                           <span className="sidebar-tag-count">{displayIds.length}</span>
                           {displayIds.length > 0 && (
