@@ -270,11 +270,11 @@ export function PlaylistView({ store, ctxMenuOpen, onContextMenu, onEditTrackTag
         extTarget?.hasAttribute("data-playlist-id") &&
         extTarget.getAttribute("data-playlist-id") === activePlaylist.id;
       const validExt = extTarget && !isSamePlaylist ? extTarget : null;
-      document.querySelectorAll(".drop-target-hot").forEach((el) => {
-        if (el !== validExt) el.classList.remove("drop-target-hot");
+      document.querySelectorAll("[data-drop-hot]").forEach((el) => {
+        if (el !== validExt) el.removeAttribute("data-drop-hot");
       });
-      if (validExt && !validExt.classList.contains("drop-target-hot")) {
-        validExt.classList.add("drop-target-hot");
+      if (validExt && !validExt.hasAttribute("data-drop-hot")) {
+        validExt.setAttribute("data-drop-hot", "1");
       }
 
       updateDragOverlay();
@@ -308,7 +308,7 @@ export function PlaylistView({ store, ctxMenuOpen, onContextMenu, onEditTrackTag
       window.removeEventListener("pointercancel", onCancel);
       dragCleanupRef.current = null;
       document.body.style.cursor = "";
-      document.querySelectorAll(".drop-target-hot").forEach((el) => el.classList.remove("drop-target-hot"));
+      document.querySelectorAll("[data-drop-hot]").forEach((el) => el.removeAttribute("data-drop-hot"));
       stopAutoScroll();
     };
 

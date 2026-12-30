@@ -2569,6 +2569,7 @@ input {
 }
 
 /* Universal cross-pane drop target highlight (playlist tabs, collections, tags, favorites) */
+[data-drop-hot="1"],
 .drop-target-hot {
   background: color-mix(in srgb, var(--accent) 16%, transparent) !important;
   box-shadow: inset 0 0 0 2px var(--accent) !important;
