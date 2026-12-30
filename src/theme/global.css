@@ -1612,7 +1612,8 @@ input {
 }
 
 .now-playing-art-pane {
-  flex: 0 0 74%;
+  flex: 1 1 0;
+  min-width: 0;
   position: relative;
   display: flex;
   align-items: center;
@@ -1720,9 +1721,37 @@ input {
   display: block;
 }
 
+.now-playing-splitter {
+  position: relative;
+  width: 8px;
+  margin-left: -4px;
+  margin-right: -4px;
+  z-index: 6;
+  cursor: col-resize;
+  flex-shrink: 0;
+}
+
+.now-playing-splitter::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: transparent;
+  transition: background 0.16s ease;
+}
+
+.now-playing-splitter:hover::after,
+.now-playing-splitter.active::after {
+  background: var(--accent);
+}
+
 .now-playing-lyrics-pane {
-  flex: 0 0 26%;
+  flex: 0 0 var(--np-lyrics-pct, 26%);
   min-width: 220px;
+  max-width: 50%;
   background: var(--now-playing-scrim);
   border-left: 1px solid var(--divider);
   display: flex;

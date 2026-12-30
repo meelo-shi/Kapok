@@ -215,8 +215,19 @@ export function NowPlayingView({
   const [visible, setVisible] = useState(false);
   const [hoverArt, setHoverArt] = useState(false);
   const [slide, setSlide] = useState<SlideTransitionState | null>(null);
+  const [lyricsPct, setLyricsPct] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem("kapok-np-lyrics-pct"));
+      if (Number.isFinite(saved) && saved >= 18 && saved <= 50) return saved;
+    } catch {
+      // ignore
+    }
+    return 26;
+  });
+  const [resizingLyrics, setResizingLyrics] = useState(false);
 
   const stageRef = useRef<HTMLDivElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
   const lastFrameRef = useRef<NowPlayingSlideData>({
     key: currentTrack?.id ?? "__idle__",
     track: currentTrack,
@@ -325,12 +336,54 @@ export function NowPlayingView({
     lyrics,
   };
 
+  const handleStartResize = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const overlayEl = overlayRef.current;
+    if (!overlayEl) return;
+    setResizingLyrics(true);
+    const prevCursor = document.body.style.cursor;
+    const prevSelect = document.body.style.userSelect;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    const onMove = (ev: MouseEvent) => {
+      const rect = overlayEl.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const rightPx = rect.right - ev.clientX;
+      const rawPct = (rightPx / rect.width) * 100;
+      const clamped = Math.max(18, Math.min(50, rawPct));
+      setLyricsPct(clamped);
+    };
+
+    const onUp = () => {
+      setResizingLyrics(false);
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevSelect;
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      setLyricsPct((cur) => {
+        try {
+          localStorage.setItem("kapok-np-lyrics-pct", cur.toFixed(2));
+        } catch {
+          // ignore
+        }
+        return cur;
+      });
+    };
+
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
   return (
     <div
+      ref={overlayRef}
       className={`now-playing-overlay ${visible ? "open" : "closed"}`}
+      style={{ ["--np-lyrics-pct" as string]: `${lyricsPct}%` }}
       onMouseMove={(e) => {
         const rect = e.currentTarget.getBoundingClientRect();
-        setHoverArt(e.clientX - rect.left < rect.width * 0.74);
+        setHoverArt(e.clientX - rect.left < rect.width * ((100 - lyricsPct) / 100));
       }}
       onMouseLeave={() => setHoverArt(false)}
     >
@@ -423,7 +476,13 @@ export function NowPlayingView({
           )}
         </div>
 
-        {/* Right ~26%: Stationary lyrics pane (updates content directly without sliding) */}
+        {/* Draggable splitter between cover art and lyrics pane */}
+        <div
+          className={`now-playing-splitter${resizingLyrics ? " active" : ""}`}
+          onMouseDown={handleStartResize}
+        />
+
+        {/* Right: Resizable stationary lyrics pane (updates content directly without sliding) */}
         <NowPlayingLyricsPane
           track={currentTrack}
           lyrics={lyrics}
