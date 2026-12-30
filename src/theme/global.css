@@ -2590,9 +2590,10 @@ input {
   background: color-mix(in srgb, var(--accent) 16%, transparent) !important;
 }
 
-/* Subtle gray highlight on right-clicked playlist row / gallery card */
+/* Subtle gray highlight on right-clicked playlist row / gallery card / sidebar item */
 .track-row.ctx-target,
-.gallery-card.ctx-target {
+.gallery-card.ctx-target,
+.sidebar-row.ctx-target {
   background: var(--bg-hover) !important;
   outline: 1px solid var(--border-strong);
   outline-offset: -1px;

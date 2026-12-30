@@ -39,11 +39,12 @@ function onActivateKey(action: () => void) {
 
 interface SidebarProps {
   store: PlayerStore;
+  ctxMenuOpen: boolean;
   onContextMenu: (x: number, y: number, entries: ContextMenuEntry[]) => void;
   onEditTrackTags: (track: Track) => void;
 }
 
-export function Sidebar({ store, onContextMenu, onEditTrackTags }: SidebarProps) {
+export function Sidebar({ store, ctxMenuOpen, onContextMenu, onEditTrackTags }: SidebarProps) {
   const {
     settings,
     tracks,
@@ -70,6 +71,10 @@ export function Sidebar({ store, onContextMenu, onEditTrackTags }: SidebarProps)
   const [renamingCollectionId, setRenamingCollectionId] = useState<string | null>(null);
   const [colDraft, setColDraft] = useState("");
   const [creatingTag, setCreatingTag] = useState(false);
+  const [ctxTargetKey, setCtxTargetKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (!ctxMenuOpen) setCtxTargetKey(null);
+  }, [ctxMenuOpen]);
   const [newTagDraft, setNewTagDraft] = useState("");
   const newTagInputRef = useRef<HTMLInputElement>(null);
   const [tagDrag, setTagDrag] = useState<{
@@ -860,7 +865,9 @@ export function Sidebar({ store, onContextMenu, onEditTrackTags }: SidebarProps)
                     style={depth > 0 ? { paddingLeft: 14 } : undefined}
                   >
                     <div
-                      className={`sidebar-row folder${isOpen ? " open" : ""}`}
+                      className={`sidebar-row folder${isOpen ? " open" : ""}${
+                        ctxTargetKey === `col:${col.id}` ? " ctx-target" : ""
+                      }`}
                       role="button"
                       tabIndex={0}
                       onClick={() => {
@@ -872,6 +879,7 @@ export function Sidebar({ store, onContextMenu, onEditTrackTags }: SidebarProps)
                       onContextMenu={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
+                        setCtxTargetKey(`col:${col.id}`);
                         const entries: ContextMenuEntry[] = [];
                         if (allIds.length > 0) {
                           entries.push(
@@ -1097,7 +1105,9 @@ export function Sidebar({ store, onContextMenu, onEditTrackTags }: SidebarProps)
                         }}
                         className={`sidebar-row tag-row${isOpen ? " open" : ""}${
                           displayIds.length > 0 ? " has-items" : ""
-                        }${tagDrag?.fromIdx === tagIdx ? " dragging-source" : ""}`}
+                        }${tagDrag?.fromIdx === tagIdx ? " dragging-source" : ""}${
+                          ctxTargetKey === `tag:${tag}` ? " ctx-target" : ""
+                        }`}
                         role="button"
                         tabIndex={0}
                         onPointerDown={(e) => handleTagPointerDown(e, tagIdx, tag)}
@@ -1112,6 +1122,7 @@ export function Sidebar({ store, onContextMenu, onEditTrackTags }: SidebarProps)
                         onContextMenu={(e) => {
                           e.preventDefault();
                           e.stopPropagation();
+                          setCtxTargetKey(`tag:${tag}`);
                           onContextMenu(e.clientX, e.clientY, [
                             ...(displayIds.length > 0
                               ? [

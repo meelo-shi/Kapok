@@ -204,6 +204,7 @@ export function App() {
         <div className="app-body">
           <Sidebar
             store={store}
+            ctxMenuOpen={!!ctxMenu}
             onContextMenu={openContextMenu}
             onEditTrackTags={openTagEditor}
           />
