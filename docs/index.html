@@ -20,6 +20,8 @@
       --shadow-sm: 0 2px 10px rgba(15, 18, 25, 0.05);
       --shadow-lg: 0 24px 60px rgba(15, 18, 25, 0.12);
       --radius: 16px;
+      --gear-hub: #faf7f2;
+      --gear-pin: #f4a63a;
     }
 
     [data-theme="dark"] {
@@ -34,6 +36,8 @@
       --accent-soft: rgba(240, 147, 54, 0.15);
       --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.25);
       --shadow-lg: 0 28px 70px rgba(0, 0, 0, 0.5);
+      --gear-hub: #16181c;
+      --gear-pin: #f7c46c;
     }
 
     * {
@@ -1920,7 +1924,7 @@
   <header>
     <div class="container nav">
       <a href="#" class="brand">
-        <img src="./assets/icon.svg" alt="Kapok" />
+        <img id="brandLogo" src="./assets/icon.svg" alt="Kapok" />
         <span>Kapok</span>
       </a>
       <nav class="nav-links">
@@ -2477,18 +2481,30 @@
   </footer>
 
   <script>
-    // 主题切换（默认深色主题）
+    // 主题切换（默认跟随浏览器/系统深浅色，并实时响应变化；手动点击后优先使用手动选择）
     const root = document.documentElement;
     const toggleBtn = document.getElementById("themeToggle");
-    const THEME_KEY = "kapok-site-theme-v2";
+    const THEME_KEY = "kapok-site-theme-v3";
     const savedTheme = localStorage.getItem(THEME_KEY);
+    const colorSchemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+
+    const brandLogo = document.getElementById("brandLogo");
 
     function applyTheme(theme) {
       root.setAttribute("data-theme", theme);
       toggleBtn.textContent = theme === "dark" ? "🌙" : "☀️";
+      if (brandLogo) {
+        brandLogo.src = theme === "dark" ? "./assets/icon.svg" : "./assets/icon-light.svg";
+      }
     }
 
-    applyTheme(savedTheme || "dark");
+    applyTheme(savedTheme || (colorSchemeQuery.matches ? "dark" : "light"));
+
+    colorSchemeQuery.addEventListener("change", (e) => {
+      if (!localStorage.getItem(THEME_KEY)) {
+        applyTheme(e.matches ? "dark" : "light");
+      }
+    });
 
     toggleBtn.addEventListener("click", () => {
       const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
@@ -3233,15 +3249,15 @@
         g.appendChild(ell);
       }
 
-      // 木棉黑色花心与白色花蕊点
+      // 按新版 icon.svg / icon-light.svg 同步花心外环与暖金花蕊比例（4.8 / 8.5 ≈ 0.56）
       const hub = document.createElementNS(svgNS, "circle");
       hub.setAttribute("r", hubR.toFixed(1));
-      hub.setAttribute("fill", "#16181c");
+      hub.setAttribute("fill", "var(--gear-hub)");
       g.appendChild(hub);
 
       const pin = document.createElementNS(svgNS, "circle");
-      pin.setAttribute("r", Math.max(1.4, hubR * 0.36).toFixed(1));
-      pin.setAttribute("fill", "#f0f1f4");
+      pin.setAttribute("r", Math.max(2.2, hubR * 0.56).toFixed(1));
+      pin.setAttribute("fill", "var(--gear-pin)");
       g.appendChild(pin);
 
       gearTrain.appendChild(g);
@@ -3275,6 +3291,7 @@
       698.46, 698.46, 659.25, 659.25, 587.33, 587.33, 523.25, 0,
     ];
     let melodyStep = 0;
+    let firstTouchSkipped = false;
     const petalStepDeg = 360 / lastGear.z; // 最后一个 5 瓣小木棉每转 72° 有一片花瓣触碰唱片边缘
     let lastContactSlot = Math.floor(lastGear.phase / petalStepDeg);
 
@@ -3328,6 +3345,10 @@
         const steps = Math.min(3, Math.abs(rawDiff));
         lastContactSlot = slot;
         for (let i = 0; i < steps; i++) {
+          if (!firstTouchSkipped) {
+            firstTouchSkipped = true;
+            continue;
+          }
           if (playDir < 0) {
             melodyStep = (melodyStep - 1 + melody.length) % melody.length;
           }

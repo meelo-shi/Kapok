@@ -236,6 +236,7 @@ export function NowPlayingView({
   const slideTimerRef = useRef<number | null>(null);
   const slideSeqRef = useRef(0);
   const wheelCooldownRef = useRef(0);
+  const resizeCleanupRef = useRef<(() => void) | null>(null);
 
   // Smooth open/close mount lifecycle (240ms slide-up + fade)
   useEffect(() => {
@@ -312,6 +313,8 @@ export function NowPlayingView({
         window.clearTimeout(slideTimerRef.current);
         slideTimerRef.current = null;
       }
+      resizeCleanupRef.current?.();
+      resizeCleanupRef.current = null;
     };
   }, []);
 
@@ -341,39 +344,47 @@ export function NowPlayingView({
     e.stopPropagation();
     const overlayEl = overlayRef.current;
     if (!overlayEl) return;
+    resizeCleanupRef.current?.();
     setResizingLyrics(true);
     const prevCursor = document.body.style.cursor;
     const prevSelect = document.body.style.userSelect;
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
+    let latestPct = lyricsPct;
 
     const onMove = (ev: MouseEvent) => {
       const rect = overlayEl.getBoundingClientRect();
       if (rect.width <= 0) return;
       const rightPx = rect.right - ev.clientX;
       const rawPct = (rightPx / rect.width) * 100;
-      const clamped = Math.max(18, Math.min(50, rawPct));
-      setLyricsPct(clamped);
+      latestPct = Math.max(18, Math.min(50, rawPct));
+      setLyricsPct(latestPct);
     };
 
-    const onUp = () => {
+    const cleanup = (persist: boolean) => {
       setResizingLyrics(false);
       document.body.style.cursor = prevCursor;
       document.body.style.userSelect = prevSelect;
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
-      setLyricsPct((cur) => {
+      window.removeEventListener("blur", onBlur);
+      resizeCleanupRef.current = null;
+      if (persist) {
         try {
-          localStorage.setItem("kapok-np-lyrics-pct", cur.toFixed(2));
+          localStorage.setItem("kapok-np-lyrics-pct", latestPct.toFixed(2));
         } catch {
           // ignore
         }
-        return cur;
-      });
+      }
     };
+
+    const onUp = () => cleanup(true);
+    const onBlur = () => cleanup(true);
+    resizeCleanupRef.current = () => cleanup(false);
 
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
+    window.addEventListener("blur", onBlur);
   };
 
   return (

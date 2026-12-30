@@ -489,10 +489,10 @@ pub fn scan_paths(paths: &[String], cache_dir: &Path) -> ScanResult {
             }
         } else if p.is_file() && is_audio_file(p) {
             let key = p.to_string_lossy().into_owned();
-            if !tracks_by_path.contains_key(&key) {
+            if let std::collections::btree_map::Entry::Vacant(entry) = tracks_by_path.entry(key) {
                 if let Some(meta) = read_track_meta(p, cache_dir) {
-                    ordered_keys.push(key.clone());
-                    tracks_by_path.insert(key, meta);
+                    ordered_keys.push(entry.key().clone());
+                    entry.insert(meta);
                 }
             }
         }

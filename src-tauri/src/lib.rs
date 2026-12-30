@@ -629,6 +629,11 @@ async fn cache_collection_cover(
     let data_dir = state.data_dir.clone();
     tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
         let src = std::path::Path::new(&source_path);
+        let meta = std::fs::metadata(src)
+            .map_err(|e| format!("Failed to stat collection cover image: {e}"))?;
+        if meta.len() > 25 * 1024 * 1024 {
+            return Err("Collection cover image exceeds 25 MB limit".to_string());
+        }
         let bytes = std::fs::read(src)
             .map_err(|e| format!("Failed to read collection cover image: {e}"))?;
         let ext = src
@@ -647,7 +652,7 @@ async fn cache_collection_cover(
             .map_err(|e| format!("Failed to create collection-covers dir: {e}"))?;
         let dest = dir.join(format!("col_{hash:016x}.{ext}"));
         if !dest.is_file() {
-            std::fs::write(&dest, &bytes)
+            storage::write_atomic(&dest, &bytes)
                 .map_err(|e| format!("Failed to save collection cover: {e}"))?;
         }
         Ok(dest.to_string_lossy().into_owned())
