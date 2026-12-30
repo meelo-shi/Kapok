@@ -24,13 +24,13 @@
 
 ## Preview
 
-| Gallery View | Transparent Window &amp; Custom Background |
+| Gallery View | Custom Background |
 | :---: | :---: |
-| <img src="docs/assets/gallery-view.png" alt="Gallery View" width="440" /> | <img src="docs/assets/transparent-window.png" alt="Transparent Window" width="440" /> |
+| <img src="docs/assets/gallery-view-en.png" alt="Gallery View" width="440" /> | <img src="docs/assets/custom-bg-en.png" alt="Custom Background" width="440" /> |
 
 | Drag &amp; Drop | Now Playing |
 | :---: | :---: |
-| <img src="docs/assets/demo-drag.gif" alt="Drag and Drop" width="440" /> | <img src="docs/assets/demo-now-playing.gif" alt="Now Playing" width="440" /> |
+| <img src="docs/assets/demo-drag-en.png" alt="Drag and Drop" width="440" /> | <img src="docs/assets/demo-now-playing.png" alt="Now Playing" width="440" /> |
 
 ## Features
 
@@ -42,7 +42,7 @@
 ## Download & Guide
 
 - Download the latest release from [Releases](https://github.com/meelo-shi/Kapok/releases) (Windows / Linux).
-- See the [User Manual](https://meelo-shi.github.io/Kapok/#manual) for usage tips and keyboard shortcuts.
+- See the [Kapok User Guide](https://meelo-shi.github.io/Kapok/guide.html) for detailed usage and keyboard shortcuts.
 
 ## Development
 

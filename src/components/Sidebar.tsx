@@ -285,7 +285,7 @@ export function Sidebar({ store, ctxMenuOpen, onContextMenu, onEditTrackTags }: 
   };
 
   const handleTagPointerDown = (e: React.PointerEvent<HTMLDivElement>, idx: number, tag: string) => {
-    if (e.button !== 0 || hasQuery || (e.target as HTMLElement).closest("button")) return;
+    if (e.button !== 0 || hasQuery || renamingTag === tag || (e.target as HTMLElement).closest("button, input")) return;
     tagDragCleanupRef.current?.();
     const startX = e.clientX;
     const startY = e.clientY;
@@ -1123,13 +1123,16 @@ export function Sidebar({ store, ctxMenuOpen, onContextMenu, onEditTrackTags }: 
                         tabIndex={0}
                         onPointerDown={(e) => handleTagPointerDown(e, tagIdx, tag)}
                         onClick={() => {
+                          if (renamingTag === tag) return;
                           if (suppressTagClickRef.current) {
                             suppressTagClickRef.current = false;
                             return;
                           }
                           toggleTagExpanded(tag);
                         }}
-                        onKeyDown={onActivateKey(() => toggleTagExpanded(tag))}
+                        onKeyDown={onActivateKey(() => {
+                          if (renamingTag !== tag) toggleTagExpanded(tag);
+                        })}
                         onContextMenu={(e) => {
                           e.preventDefault();
                           e.stopPropagation();

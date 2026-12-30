@@ -67,6 +67,14 @@ export function App() {
           target.tagName === "TEXTAREA" ||
           target.tagName === "SELECT" ||
           target.isContentEditable);
+      // Block WebView2 / Chromium built-in Find-in-Page shortcuts (F3, Ctrl+F, Ctrl+G)
+      if (
+        e.key === "F3" ||
+        ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === "f" || e.key.toLowerCase() === "g"))
+      ) {
+        e.preventDefault();
+        return;
+      }
       if (!popupOpenRef.current && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         if (s.settings.sidebarCollapsed) s.setSidebarCollapsed(false);

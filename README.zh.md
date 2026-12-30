@@ -24,13 +24,13 @@
 
 ## 界面预览
 
-| 画廊视图 | 透明窗口和自定义背景 |
+| 画廊视图 | 自定义背景 |
 | :---: | :---: |
-| <img src="docs/assets/gallery-view.png" alt="画廊视图" width="440" /> | <img src="docs/assets/transparent-window.png" alt="透明窗口" width="440" /> |
+| <img src="docs/assets/gallery-view.png" alt="画廊视图" width="440" /> | <img src="docs/assets/custom-bg-zh.png" alt="自定义背景" width="440" /> |
 
 | 拖拽整理 | 播放详情 |
 | :---: | :---: |
-| <img src="docs/assets/demo-drag.gif" alt="拖拽整理" width="440" /> | <img src="docs/assets/demo-now-playing.gif" alt="播放详情" width="440" /> |
+| <img src="docs/assets/demo-drag.png" alt="拖拽整理" width="440" /> | <img src="docs/assets/demo-now-playing.png" alt="播放详情" width="440" /> |
 
 ## 特性
 
@@ -43,7 +43,7 @@
 ## 下载与使用
 
 - 前往 [Releases](https://github.com/meelo-shi/Kapok/releases) 下载最新版本（Windows / Linux）。
-- 详细操作与快捷键请参阅 [Kapok 使用手册](https://meelo-shi.github.io/Kapok/#manual)。
+- 详细操作与快捷键请参阅 [Kapok 使用手册](https://meelo-shi.github.io/Kapok/guide.html)。
 
 ## 开发
 
