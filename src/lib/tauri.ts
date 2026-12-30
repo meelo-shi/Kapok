@@ -212,4 +212,6 @@ export const backend = {
     invokeSafe<string>("save_background_data", { sourcePath, bytes }),
   readCustomCss: () => invokeSafe<string>("read_custom_css"),
   openCustomCss: () => invokeSafe<string>("open_custom_css"),
+  cacheCollectionCover: (sourcePath: string) =>
+    invokeSafe<string>("cache_collection_cover", { sourcePath }),
 };

@@ -128,6 +128,7 @@ export function usePlayerStore() {
   const lastPosSaveRef = useRef(0);
   const hydratedRef = useRef(!isTauri());
   const pendingResumeTrackIdRef = useRef<string | null>(initial.resume?.trackId ?? null);
+  const delayedPlayTimerRef = useRef<number | null>(null);
   const lastWatchedKeyRef = useRef<string>("");
   const refreshingRef = useRef(false);
   const refreshQueuedRef = useRef(false);
@@ -336,12 +337,16 @@ export function usePlayerStore() {
     };
   }, [settings.theme, settings.accent]);
 
-  // Clear pending animation timer only on unmount
+  // Clear pending animation and delayed-play timers on unmount
   useEffect(() => {
     return () => {
       if (themeAnimTimerRef.current) {
         window.clearTimeout(themeAnimTimerRef.current);
         themeAnimTimerRef.current = null;
+      }
+      if (delayedPlayTimerRef.current !== null) {
+        window.clearTimeout(delayedPlayTimerRef.current);
+        delayedPlayTimerRef.current = null;
       }
     };
   }, []);
@@ -858,22 +863,76 @@ export function usePlayerStore() {
 
       const validFolderIds = new Set<string>();
       collectAllFolderIds(nextFolders, validFolderIds);
-      const keepTracks = collectReferencedTrackIds(
-        nextFolders,
-        nextSingles,
-        latest.playlists,
-        latest.playback.currentTrackId,
-      );
+      const aliveLibraryIds = collectReferencedTrackIds(nextFolders, nextSingles, [], null);
+
+      let playlistsChanged = false;
+      const nextPlaylists = latest.playlists.map((pl) => {
+        const filtered = pl.trackIds.filter((id) => aliveLibraryIds.has(id));
+        if (filtered.length !== pl.trackIds.length) {
+          playlistsChanged = true;
+          return { ...pl, trackIds: filtered };
+        }
+        return pl;
+      });
+
+      const pruneColTree = (list: Collection[]): { list: Collection[]; changed: boolean } => {
+        let changed = false;
+        const out = list.map((col) => {
+          const filtered = col.trackIds.filter((id) => aliveLibraryIds.has(id));
+          const kids = col.children ? pruneColTree(col.children) : null;
+          if (filtered.length !== col.trackIds.length || kids?.changed) {
+            changed = true;
+            return {
+              ...col,
+              trackIds: filtered,
+              ...(kids ? { children: kids.list } : {}),
+            };
+          }
+          return col;
+        });
+        return { list: changed ? out : list, changed };
+      };
 
       requestedLyricsIdRef.current = null;
       stateRef.current.folders = nextFolders;
       stateRef.current.singleTrackIds = nextSingles;
       setFolders(nextFolders);
       setSingleTrackIds(nextSingles);
+      if (playlistsChanged) {
+        stateRef.current.playlists = nextPlaylists;
+        setPlaylists(nextPlaylists);
+      }
+      setCollections((prev) => {
+        const res = pruneColTree(prev);
+        return res.changed ? res.list : prev;
+      });
       setFavoriteFolderIds((prev) => prev.filter((id) => validFolderIds.has(id)));
-      setTracks((prev) => pruneTrackRecord({ ...prev, ...refreshedTracks }, keepTracks));
-      setFavoriteTrackIds((prev) => prev.filter((id) => keepTracks.has(id)));
-      setCustomLyrics((prev) => pruneStringRecord(prev, keepTracks));
+      setTracks((prev) => pruneTrackRecord({ ...prev, ...refreshedTracks }, aliveLibraryIds));
+      setFavoriteTrackIds((prev) => prev.filter((id) => aliveLibraryIds.has(id)));
+      setCustomLyrics((prev) => pruneStringRecord(prev, aliveLibraryIds));
+      setTrackTags((prev) => {
+        let changed = false;
+        const next: Record<string, string[]> = {};
+        for (const [k, v] of Object.entries(prev)) {
+          if (aliveLibraryIds.has(k)) next[k] = v;
+          else changed = true;
+        }
+        return changed ? next : prev;
+      });
+      if (latest.playback.currentTrackId && !aliveLibraryIds.has(latest.playback.currentTrackId)) {
+        if (latest.playback.isPlaying) {
+          void backend.playPause(false);
+        }
+        setPlayback((p) => ({
+          ...p,
+          currentTrackId: null,
+          currentPlaylistIndex: null,
+          isPlaying: false,
+          positionSec: 0,
+          durationSec: 0,
+          waveformPeaks: null,
+        }));
+      }
     } finally {
       refreshingRef.current = false;
       if (refreshQueuedRef.current) {
@@ -1085,15 +1144,72 @@ export function usePlayerStore() {
       trackId: string,
       playlistCtx?: { playlistId: string; index: number } | null,
       preserveShuffle = false,
+      options?: { autoplay?: boolean; delayMs?: number },
     ) => {
       const { tracks: curTracks, playback: curPb } = stateRef.current;
       const tr = curTracks[trackId];
       if (!tr) return;
+      if (delayedPlayTimerRef.current !== null) {
+        window.clearTimeout(delayedPlayTimerRef.current);
+        delayedPlayTimerRef.current = null;
+      }
       if (!preserveShuffle) shuffleSessionRef.current = null;
-      pendingResumeTrackIdRef.current = null;
       if (curPb.currentTrackId !== trackId) {
         requestedWaveformIdRef.current = null;
       }
+
+      const autoplay = options?.autoplay ?? true;
+      const delayMs = options?.delayMs ?? 0;
+
+      if (!autoplay) {
+        pendingResumeTrackIdRef.current = trackId;
+        setPlayback((p) => ({
+          ...p,
+          currentTrackId: trackId,
+          currentPlaylistId: playlistCtx ? playlistCtx.playlistId : null,
+          currentPlaylistIndex: playlistCtx ? playlistCtx.index : null,
+          isPlaying: false,
+          positionSec: 0,
+          durationSec: tr.durationSec || 0,
+          waveformPeaks: p.currentTrackId === trackId ? p.waveformPeaks : null,
+        }));
+        return;
+      }
+
+      if (delayMs > 0) {
+        if (curPb.isPlaying && pendingResumeTrackIdRef.current === null) {
+          void backend.playPause(false);
+        }
+        pendingResumeTrackIdRef.current = trackId;
+        setPlayback((p) => ({
+          ...p,
+          currentTrackId: trackId,
+          currentPlaylistId: playlistCtx ? playlistCtx.playlistId : null,
+          currentPlaylistIndex: playlistCtx ? playlistCtx.index : null,
+          isPlaying: true,
+          positionSec: 0,
+          durationSec: tr.durationSec || 0,
+          waveformPeaks: p.currentTrackId === trackId ? p.waveformPeaks : null,
+        }));
+        delayedPlayTimerRef.current = window.setTimeout(() => {
+          delayedPlayTimerRef.current = null;
+          const latest = stateRef.current;
+          if (
+            latest.playback.currentTrackId !== trackId ||
+            !latest.playback.isPlaying
+          ) {
+            return;
+          }
+          const latestTrack = latest.tracks[trackId];
+          if (!latestTrack) return;
+          pendingResumeTrackIdRef.current = null;
+          void backend.loadTrack(latestTrack.path, latest.playback.positionSec, false);
+          void backend.setVolume(linearToDb(latest.playback.volume), latest.playback.muted);
+        }, delayMs);
+        return;
+      }
+
+      pendingResumeTrackIdRef.current = null;
       setPlayback((p) => ({
         ...p,
         currentTrackId: trackId,
@@ -1139,6 +1255,13 @@ export function usePlayerStore() {
       }
       return;
     }
+    if (delayedPlayTimerRef.current !== null) {
+      window.clearTimeout(delayedPlayTimerRef.current);
+      delayedPlayTimerRef.current = null;
+      pendingResumeTrackIdRef.current = curPb.currentTrackId;
+      setPlayback((p) => ({ ...p, isPlaying: false }));
+      return;
+    }
     if (pendingResumeTrackIdRef.current === curPb.currentTrackId) {
       const tr = curTracks[curPb.currentTrackId];
       pendingResumeTrackIdRef.current = null;
@@ -1154,7 +1277,7 @@ export function usePlayerStore() {
   }, [playTrackInternal]);
 
   const advanceInPlaylist = useCallback(
-    (dir: 1 | -1) => {
+    (dir: 1 | -1, manual = false) => {
       const { activePlaylist: activePl, playlists: curPlaylists, playback: curPb, tracks: trMap } =
         stateRef.current;
       const pl = resolvePlayingPlaylist(curPlaylists, activePl, curPb.currentPlaylistId);
@@ -1191,7 +1314,17 @@ export function usePlayerStore() {
       const nextId = ids[nextIdx];
       if (!trMap[nextId]) return false;
       setSlideDirHint({ dir, at: Date.now() });
-      playTrackInternal(nextId, { playlistId: pl.id, index: nextIdx }, preserveShuffle);
+      if (manual) {
+        const shouldPlay = curPb.isPlaying || delayedPlayTimerRef.current !== null;
+        playTrackInternal(
+          nextId,
+          { playlistId: pl.id, index: nextIdx },
+          preserveShuffle,
+          shouldPlay ? { autoplay: true, delayMs: 750 } : { autoplay: false },
+        );
+      } else {
+        playTrackInternal(nextId, { playlistId: pl.id, index: nextIdx }, preserveShuffle);
+      }
       return true;
     },
     [playTrackInternal],
@@ -1199,7 +1332,7 @@ export function usePlayerStore() {
 
   const stepTrack = useCallback(
     (dir: 1 | -1) => {
-      advanceInPlaylist(dir);
+      advanceInPlaylist(dir, true);
     },
     [advanceInPlaylist],
   );
@@ -1618,12 +1751,15 @@ export function usePlayerStore() {
 
     void (async () => {
       await register<{ positionSec: number }>("player://position", (ev) => {
+        if (pendingResumeTrackIdRef.current !== null || delayedPlayTimerRef.current !== null) return;
         setPlayback((p) => ({ ...p, positionSec: ev.positionSec }));
       });
       await register<{ durationSec: number }>("player://duration", (ev) => {
+        if (pendingResumeTrackIdRef.current !== null || delayedPlayTimerRef.current !== null) return;
         setPlayback((p) => ({ ...p, durationSec: ev.durationSec }));
       });
       await register<{ isPlaying: boolean }>("player://state", (ev) => {
+        if (pendingResumeTrackIdRef.current !== null || delayedPlayTimerRef.current !== null) return;
         setPlayback((p) => ({ ...p, isPlaying: ev.isPlaying }));
       });
       await register<{ message: string }>("player://error", (ev) => {
@@ -1843,9 +1979,14 @@ export function usePlayerStore() {
   const setCollectionCover = useCallback(async (collectionId: string) => {
     const picked = await pickImageDialog();
     if (!picked) return;
-    const url = await toAssetUrl(picked);
+    let storedPath = picked;
+    if (isTauri()) {
+      const cached = await backend.cacheCollectionCover(picked);
+      if (cached) storedPath = cached;
+    }
+    const url = await toAssetUrl(storedPath);
     setCollections((prev) =>
-      mapCols(prev, (c) => (c.id === collectionId ? { ...c, coverPath: picked, coverUrl: url } : c)),
+      mapCols(prev, (c) => (c.id === collectionId ? { ...c, coverPath: storedPath, coverUrl: url } : c)),
     );
   }, []);
 

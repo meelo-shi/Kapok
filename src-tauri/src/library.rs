@@ -242,14 +242,38 @@ fn detect_mp4_codec_info(path: &Path, ext: &str, bit_depth: Option<u32>) -> (&'s
     }
 }
 
-fn read_track_meta(path: &Path, cache_dir: &Path) -> TrackDto {
+fn is_lofty_validated_ext(ext: &str) -> bool {
+    matches!(
+        ext,
+        "flac"
+            | "mp3"
+            | "m4a"
+            | "aac"
+            | "alac"
+            | "opus"
+            | "ogg"
+            | "oga"
+            | "wav"
+            | "aiff"
+            | "aif"
+            | "ape"
+            | "wv"
+            | "mpc"
+    )
+}
+
+fn read_track_meta(path: &Path, cache_dir: &Path) -> Option<TrackDto> {
+    let file_size_bytes = fs::metadata(path).ok().map(|m| m.len()).unwrap_or(0);
+    if file_size_bytes == 0 || File::open(path).is_err() {
+        return None;
+    }
+
     let path_str = path.to_string_lossy().into_owned();
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
         .map(|s| s.to_ascii_lowercase())
         .unwrap_or_default();
-    let file_size_bytes = fs::metadata(path).ok().map(|m| m.len());
     let fallback_title = path
         .file_stem()
         .and_then(|s| s.to_str())
@@ -281,6 +305,10 @@ fn read_track_meta(path: &Path, cache_dir: &Path) -> TrackDto {
         sample_rate = props.sample_rate();
         bitrate = props.audio_bitrate().or_else(|| props.overall_bitrate());
         channels = props.channels().map(|c| c as u32);
+
+        if is_lofty_validated_ext(&ext) && duration_sec <= 0.0 && sample_rate.is_none() {
+            return None;
+        }
 
         let (codec_label, lossless) = if tagged.file_type() == FileType::Mp4 {
             detect_mp4_codec_info(path, &ext, bits)
@@ -329,6 +357,10 @@ fn read_track_meta(path: &Path, cache_dir: &Path) -> TrackDto {
             }
         }
     } else {
+        // Reject corrupted or unreadable audio files for formats lofty can validate
+        if is_lofty_validated_ext(&ext) {
+            return None;
+        }
         let (codec_label, lossless) = file_type_info(FileType::Custom("unknown"), &ext);
         codec = Some(codec_label.to_string());
         is_lossless = lossless;
@@ -338,7 +370,7 @@ fn read_track_meta(path: &Path, cache_dir: &Path) -> TrackDto {
         cover_path = find_folder_cover(path);
     }
 
-    TrackDto {
+    Some(TrackDto {
         id: format!("trk_{}", stable_hash(&path_str)),
         path: path_str,
         title,
@@ -352,11 +384,11 @@ fn read_track_meta(path: &Path, cache_dir: &Path) -> TrackDto {
         channels,
         encoding_profile: None,
         is_lossless,
-        file_size_bytes,
+        file_size_bytes: Some(file_size_bytes),
         year,
         genre,
         cover_path,
-    }
+    })
 }
 
 fn sort_by_name_ci(paths: &mut [PathBuf]) {
@@ -402,12 +434,13 @@ fn scan_folder_recursive(
         let key = fp.to_string_lossy().into_owned();
         let id = if let Some(existing) = tracks_by_path.get(&key) {
             existing.id.clone()
-        } else {
-            let meta = read_track_meta(&fp, cache_dir);
+        } else if let Some(meta) = read_track_meta(&fp, cache_dir) {
             let tid = meta.id.clone();
             ordered_ids.push(key.clone());
             tracks_by_path.insert(key, meta);
             tid
+        } else {
+            continue;
         };
         track_ids.push(id);
     }
@@ -456,10 +489,12 @@ pub fn scan_paths(paths: &[String], cache_dir: &Path) -> ScanResult {
             }
         } else if p.is_file() && is_audio_file(p) {
             let key = p.to_string_lossy().into_owned();
-            tracks_by_path.entry(key.clone()).or_insert_with(|| {
-                ordered_keys.push(key);
-                read_track_meta(p, cache_dir)
-            });
+            if !tracks_by_path.contains_key(&key) {
+                if let Some(meta) = read_track_meta(p, cache_dir) {
+                    ordered_keys.push(key.clone());
+                    tracks_by_path.insert(key, meta);
+                }
+            }
         }
     }
 
@@ -614,7 +649,8 @@ pub fn save_track_tags(
     tag.save_to_path(path, WriteOptions::default())
         .map_err(|e| format!("Failed to write audio tags: {e}"))?;
 
-    Ok(read_track_meta(path, cache_dir))
+    read_track_meta(path, cache_dir)
+        .ok_or_else(|| "Failed to re-read audio metadata after saving".to_string())
 }
 
 /// Moves an audio file (plus matching `.lrc` / `.txt` sidecars when present) into `target_dir`

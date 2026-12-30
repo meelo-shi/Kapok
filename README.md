@@ -5,7 +5,7 @@
 <div align="center">
   <img src="src-tauri/icons/icon.svg" width="88" height="88" alt="Kapok Logo" />
   <h1>Kapok</h1>
-  <p>A minimalist, lightweight desktop music player for local library management, featuring a gallery view and large-cover playback.</p>
+  <p>A quiet gallery for your music.</p>
   <p>
     <a href="https://github.com/meelo-shi/Kapok/releases">
       <img src="https://img.shields.io/github/v/release/meelo-shi/Kapok?style=flat-square&color=e88a2e" alt="Release" />
@@ -22,17 +22,18 @@
 
 | Gallery View | Transparent Window &amp; Custom Background |
 | :---: | :---: |
-| <img src="screenshots/gallery-view.png" alt="Gallery View" width="440" /> | <img src="screenshots/transparent-window.png" alt="Transparent Window" width="440" /> |
+| <img src="docs/assets/gallery-view.png" alt="Gallery View" width="440" /> | <img src="docs/assets/transparent-window.png" alt="Transparent Window" width="440" /> |
 
 | Drag &amp; Drop | Now Playing |
 | :---: | :---: |
-| <img src="screenshots/demo-drag.gif" alt="Drag and Drop" width="440" /> | <img src="screenshots/demo-now-playing.gif" alt="Now Playing" width="440" /> |
+| <img src="docs/assets/demo-drag.gif" alt="Drag and Drop" width="440" /> | <img src="docs/assets/demo-now-playing.gif" alt="Now Playing" width="440" /> |
 
 ## Features
 
-- **Minimalist Aesthetics**: Frameless window with smooth Light / Dark cross-fade, 6 accent palettes, custom background image, adjustable window opacity, and custom themes.
-- **Gallery View & Large-Cover Playback**: Switch seamlessly between Gallery and List views, paired with a large-cover Now Playing view, horizontal cover slide, and synced lyrics.
-- **Collections & Tags**: Organize local music with nested collections (with custom covers) and custom tags, cross-pane drag-and-drop, and built-in metadata & cover editing.
+- **Minimalist Interface**: Frameless window with no bloated settings page—every preference lives in a clean top-right dropdown menu so your music stays front and center.
+- **Themes & Deep Customization**: Smooth Light / Dark cross-fade and 6 accent palettes, plus custom background images, adjustable window opacity, and custom CSS themes.
+- **Gallery & Immersive Playback**: Switch effortlessly between List and Gallery views, or open the Now Playing view for large-cover art, fluid slide transitions, and synced lyrics.
+- **Collections & Tags**: Organize your library like a photo album with nested collections and tags, intuitive drag-and-drop, and built-in metadata & embedded cover editing.
 
 ## Download
 

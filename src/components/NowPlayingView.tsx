@@ -24,19 +24,14 @@ interface NowPlayingSlideData {
 }
 
 interface SlideTransitionState {
+  seq: number;
   outgoing: NowPlayingSlideData;
   incoming: NowPlayingSlideData;
   dir: 1 | -1;
-  progress: number; // 0 -> 1
 }
 
-const SLIDE_DURATION_MS = 680;
+const SLIDE_DURATION_MS = 460;
 const CLOSE_UNMOUNT_MS = 260;
-
-function easeOutQuart(p: number): number {
-  const c = Math.max(0, Math.min(1, p));
-  return 1 - Math.pow(1 - c, 4);
-}
 
 interface LyricsPaneProps {
   track: Track | null;
@@ -227,7 +222,8 @@ export function NowPlayingView({
     track: currentTrack,
     lyrics,
   });
-  const slideRafRef = useRef<number>(0);
+  const slideTimerRef = useRef<number | null>(null);
+  const slideSeqRef = useRef(0);
   const wheelCooldownRef = useRef(0);
 
   // Smooth open/close mount lifecycle (240ms slide-up + fade)
@@ -264,7 +260,7 @@ export function NowPlayingView({
     }
   }, [currentTrack, lyrics]);
 
-  // Trigger horizontal slide when track changes while Now Playing overlay is open
+  // Trigger GPU-composited book-page slide when track changes while Now Playing overlay is open
   useEffect(() => {
     const nextKey = currentTrack?.id ?? "__idle__";
     const prevFrame = lastFrameRef.current;
@@ -285,28 +281,26 @@ export function NowPlayingView({
     const hintValid = Date.now() - slideDirHint.at < 1400;
     const dir: 1 | -1 = hintValid ? slideDirHint.dir : 1;
 
-    if (slideRafRef.current) cancelAnimationFrame(slideRafRef.current);
+    if (slideTimerRef.current !== null) {
+      window.clearTimeout(slideTimerRef.current);
+      slideTimerRef.current = null;
+    }
     lastFrameRef.current = nextFrame;
+    const seq = ++slideSeqRef.current;
+    setSlide({ seq, outgoing: prevFrame, incoming: nextFrame, dir });
 
-    const start = performance.now();
-    setSlide({ outgoing: prevFrame, incoming: nextFrame, dir, progress: 0 });
-
-    const tick = (now: number) => {
-      const p = Math.min(1, (now - start) / SLIDE_DURATION_MS);
-      if (p < 1) {
-        setSlide((cur) => (cur ? { ...cur, progress: p } : null));
-        slideRafRef.current = requestAnimationFrame(tick);
-      } else {
-        setSlide(null);
-        slideRafRef.current = 0;
-      }
-    };
-    slideRafRef.current = requestAnimationFrame(tick);
+    slideTimerRef.current = window.setTimeout(() => {
+      slideTimerRef.current = null;
+      setSlide((cur) => (cur && cur.seq === seq ? null : cur));
+    }, SLIDE_DURATION_MS + 30);
   }, [currentTrack?.id, nowPlayingOpen, mounted]);
 
   useEffect(() => {
     return () => {
-      if (slideRafRef.current) cancelAnimationFrame(slideRafRef.current);
+      if (slideTimerRef.current !== null) {
+        window.clearTimeout(slideTimerRef.current);
+        slideTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -321,7 +315,7 @@ export function NowPlayingView({
     if (!canNavigate) return;
     const now = Date.now();
     if (now < wheelCooldownRef.current || Math.abs(e.deltaY) < 12) return;
-    wheelCooldownRef.current = now + 450;
+    wheelCooldownRef.current = now + 120;
     store.stepTrack(e.deltaY > 0 ? 1 : -1);
   };
 
@@ -330,9 +324,6 @@ export function NowPlayingView({
     track: currentTrack,
     lyrics,
   };
-
-  const eased = slide ? easeOutQuart(slide.progress) : 1;
-  const incomingPct = slide ? (1 - eased) * 100 * slide.dir : 0;
 
   return (
     <div
@@ -376,46 +367,38 @@ export function NowPlayingView({
         {/* Left ~74%: Cover frame with in-frame book-page slide-over */}
         <div ref={stageRef} className="now-playing-art-pane" onWheel={handleCoverWheel}>
           <div className="now-playing-cover-frame">
-            {slide ? (
-              <>
-                <div
-                  key={`out_${slide.outgoing.key}`}
-                  className="now-playing-cover-layer"
-                  style={{
+            {(slide
+              ? [
+                  {
+                    key: `out_${slide.seq}_${slide.outgoing.key}`,
+                    frame: slide.outgoing,
+                    className: `now-playing-cover-layer ${slide.dir === 1 ? "outgoing-next" : "outgoing-prev"}`,
                     zIndex: 1,
-                    opacity: 1 - eased * 0.35,
-                  }}
-                >
-                  {slide.outgoing.track?.coverUrl ? (
-                    <img src={slide.outgoing.track.coverUrl} alt={slide.outgoing.track.title} />
-                  ) : (
-                    <IconDiscPlaceholder size={112} />
-                  )}
-                </div>
-                <div
-                  key={`in_${slide.incoming.key}`}
-                  className="now-playing-cover-layer incoming"
-                  style={{
+                  },
+                  {
+                    key: `cover_${slide.incoming.key}`,
+                    frame: slide.incoming,
+                    className: `now-playing-cover-layer ${slide.dir === 1 ? "incoming-next" : "incoming-prev"}`,
                     zIndex: 2,
-                    transform: `translate3d(${incomingPct}%, 0, 0)`,
-                  }}
-                >
-                  {slide.incoming.track?.coverUrl ? (
-                    <img src={slide.incoming.track.coverUrl} alt={slide.incoming.track.title} />
-                  ) : (
-                    <IconDiscPlaceholder size={112} />
-                  )}
-                </div>
-              </>
-            ) : (
-              <div className="now-playing-cover-layer" style={{ zIndex: 1 }}>
-                {currentFrameData.track?.coverUrl ? (
-                  <img src={currentFrameData.track.coverUrl} alt={currentFrameData.track.title} />
+                  },
+                ]
+              : [
+                  {
+                    key: `cover_${currentFrameData.key}`,
+                    frame: currentFrameData,
+                    className: "now-playing-cover-layer",
+                    zIndex: 1,
+                  },
+                ]
+            ).map((layer) => (
+              <div key={layer.key} className={layer.className} style={{ zIndex: layer.zIndex }}>
+                {layer.frame.track?.coverUrl ? (
+                  <img src={layer.frame.track.coverUrl} alt={layer.frame.track.title} />
                 ) : (
                   <IconDiscPlaceholder size={112} />
                 )}
               </div>
-            )}
+            ))}
           </div>
 
           {canNavigate && (

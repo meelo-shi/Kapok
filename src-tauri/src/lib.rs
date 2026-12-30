@@ -621,6 +621,41 @@ async fn open_custom_css(state: State<'_, AppState>) -> Result<String, String> {
     .map_err(|e| format!("open_custom_css join error: {e}"))?
 }
 
+#[tauri::command]
+async fn cache_collection_cover(
+    state: State<'_, AppState>,
+    source_path: String,
+) -> Result<String, String> {
+    let data_dir = state.data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        let src = std::path::Path::new(&source_path);
+        let bytes = std::fs::read(src)
+            .map_err(|e| format!("Failed to read collection cover image: {e}"))?;
+        let ext = src
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|s| s.to_ascii_lowercase())
+            .filter(|s| matches!(s.as_str(), "jpg" | "jpeg" | "png" | "webp" | "gif" | "bmp"))
+            .unwrap_or_else(|| "jpg".to_string());
+        let mut hash: u64 = 0xcbf29ce484222325;
+        for b in &bytes {
+            hash ^= *b as u64;
+            hash = hash.wrapping_mul(0x100000001b3);
+        }
+        let dir = data_dir.join("collection-covers");
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| format!("Failed to create collection-covers dir: {e}"))?;
+        let dest = dir.join(format!("col_{hash:016x}.{ext}"));
+        if !dest.is_file() {
+            std::fs::write(&dest, &bytes)
+                .map_err(|e| format!("Failed to save collection cover: {e}"))?;
+        }
+        Ok(dest.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|e| format!("cache_collection_cover join error: {e}"))?
+}
+
 fn setup_system_tray(app: &tauri::App, initial_lang: &str) -> tauri::Result<()> {
     let menu = build_tray_menu(app.handle(), initial_lang)?;
 
@@ -802,6 +837,7 @@ pub fn run() {
             save_background_data,
             read_custom_css,
             open_custom_css,
+            cache_collection_cover,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Kapok");
