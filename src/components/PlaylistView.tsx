@@ -177,7 +177,18 @@ export function PlaylistView({ store, ctxMenuOpen, onContextMenu, onEditTrackTag
       }
       const after = clientX > bestRect.left + bestRect.width / 2;
       const insertIdx = after ? bestIdx + 1 : bestIdx;
-      const edgeX = after ? bestRect.right + 4 : bestRect.left - 4;
+      let edgeX = after ? bestRect.right + 6 : bestRect.left - 6;
+      if (after && bestIdx + 1 < len) {
+        const nextRect = rowRefs.current[bestIdx + 1]?.getBoundingClientRect();
+        if (nextRect && Math.abs(nextRect.top - bestRect.top) < bestRect.height * 0.5) {
+          edgeX = (bestRect.right + nextRect.left) / 2 - 1;
+        }
+      } else if (!after && bestIdx - 1 >= 0) {
+        const prevRect = rowRefs.current[bestIdx - 1]?.getBoundingClientRect();
+        if (prevRect && Math.abs(prevRect.top - bestRect.top) < bestRect.height * 0.5) {
+          edgeX = (prevRect.right + bestRect.left) / 2 - 1;
+        }
+      }
       return {
         insertIdx,
         lineTop: (bestRect.top + 8) / scale,
