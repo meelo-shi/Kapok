@@ -986,7 +986,6 @@ input {
 }
 
 .gallery-card:hover .gallery-corner-btn,
-.gallery-corner-btn.visible-fav,
 .gallery-corner-btn:focus-visible {
   opacity: 1;
   visibility: visible;
