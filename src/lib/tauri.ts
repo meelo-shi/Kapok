@@ -228,4 +228,6 @@ export const backend = {
   openCustomCss: () => invokeSafe<string>("open_custom_css"),
   cacheCollectionCover: (sourcePath: string) =>
     invokeSafe<string>("cache_collection_cover", { sourcePath }),
+  setThemeIcon: (theme: "light" | "dark") =>
+    invokeSafe<void>("set_theme_icon", { theme }),
 };

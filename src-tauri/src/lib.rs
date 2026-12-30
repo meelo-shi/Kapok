@@ -656,6 +656,25 @@ async fn cache_collection_cover(
     .map_err(|e| format!("cache_collection_cover join error: {e}"))?
 }
 
+const ICON_LIGHT_RGBA: &[u8] = include_bytes!("../icons/icon-light.rgba");
+
+#[tauri::command]
+fn set_theme_icon(app: AppHandle, theme: String) {
+    let icon = if theme == "light" {
+        Some(tauri::image::Image::new(ICON_LIGHT_RGBA, 128, 128).to_owned())
+    } else {
+        app.default_window_icon().cloned()
+    };
+    if let Some(img) = icon {
+        if let Some(win) = app.get_webview_window("main") {
+            let _ = win.set_icon(img.clone());
+        }
+        if let Some(tray) = app.tray_by_id("kapok-tray") {
+            let _ = tray.set_icon(Some(img));
+        }
+    }
+}
+
 fn setup_system_tray(app: &tauri::App, initial_lang: &str) -> tauri::Result<()> {
     let menu = build_tray_menu(app.handle(), initial_lang)?;
 
@@ -838,6 +857,7 @@ pub fn run() {
             read_custom_css,
             open_custom_css,
             cache_collection_cover,
+            set_theme_icon,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Kapok");

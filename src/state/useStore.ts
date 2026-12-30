@@ -308,6 +308,9 @@ export function usePlayerStore() {
 
   // Sync theme & accent onto <html> with a gentle 1.5s cross-fade (works even if Windows reduced-motion is ON)
   useEffect(() => {
+    if (isTauri()) {
+      void backend.setThemeIcon(settings.theme);
+    }
     const root = document.documentElement;
     if (isFirstThemeRef.current) {
       isFirstThemeRef.current = false;
