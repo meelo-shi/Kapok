@@ -3,7 +3,11 @@
 </p>
 
 <div align="center">
-  <img src="src-tauri/icons/icon.svg" width="88" height="88" alt="Kapok Logo" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="src-tauri/icons/icon.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="src-tauri/icons/icon-light.svg" />
+    <img src="src-tauri/icons/icon-light.svg" width="88" height="88" alt="Kapok Logo" />
+  </picture>
   <h1>Kapok</h1>
   <p>为音乐留一间安静的画廊。</p>
   <p>
