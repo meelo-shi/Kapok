@@ -70,7 +70,7 @@ function NowPlayingLyricsPane({
     let best: number | null = null;
     for (const line of lyrics) {
       if (line.timeSec === null) continue;
-      if (line.timeSec <= positionSec + 0.08) {
+      if (line.timeSec <= positionSec + 0.30) {
         if (best === null || line.timeSec > best) best = line.timeSec;
       }
     }

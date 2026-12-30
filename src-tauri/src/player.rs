@@ -487,7 +487,7 @@ impl MpvPlayer {
                             match ev.reply_userdata {
                                 OBS_TIME_POS if prop.format == MPV_FORMAT_DOUBLE && file_loaded => {
                                     let now = Instant::now();
-                                    if now.duration_since(last_pos_emit) >= Duration::from_millis(120) {
+                                    if now.duration_since(last_pos_emit) >= Duration::from_millis(50) {
                                         last_pos_emit = now;
                                         let pos = unsafe { *(prop.data as *const f64) };
                                         if pos.is_finite() {
