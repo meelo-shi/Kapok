@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kapok — 极简轻量的本地桌面音乐播放器</title>
+  <title>Kapok — 一间安静的画廊，只为音乐而留</title>
   <meta name="description" content="Kapok 是一款极简、轻量的本地桌面音乐播放器，支持画廊视图、大图播放、拖拽整理曲库与自定义外观，支持 Windows 与 Linux。" />
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
   <style>
@@ -447,7 +447,9 @@
     .preview-slide img {
       display: block;
       width: 100%;
-      height: auto;
+      height: 100%;
+      object-fit: cover;
+      object-position: top center;
       pointer-events: none;
     }
 
@@ -1910,6 +1912,18 @@
       100% { opacity: 0; transform: translate(var(--nx, 16px), -54px) scale(1.1); }
     }
 
+    @media (min-width: 1600px) {
+      .container {
+        max-width: 1220px;
+      }
+      .preview-shell {
+        max-width: min(840px, 78vh);
+      }
+      .pg-stage {
+        height: 480px;
+      }
+    }
+
     @media (max-width: 640px) {
       .nav-links {
         display: none;
@@ -1929,7 +1943,7 @@
       </a>
       <nav class="nav-links">
         <a href="#features" data-i18n="navFeatures">主要功能</a>
-        <a href="#manual" data-i18n="navManual">使用手册</a>
+        <a href="./guide.html" data-i18n="navManual">使用手册</a>
         <a href="#download" data-i18n="navDownload">下载</a>
         <a href="#faq" data-i18n="navFaq">常见问题</a>
       </nav>
@@ -1948,7 +1962,7 @@
   <main>
     <section class="hero">
       <div class="container">
-        <h1 class="hero-anim d1" data-i18n-html="heroTitle">为本地音乐而生的<br />极简<span class="title-highlight">桌面播放器</span></h1>
+        <h1 class="hero-anim d1" data-i18n-html="heroTitle">一间安静的画廊<br />只为<span class="title-highlight">音乐</span>而留</h1>
 
         <div class="cta-group hero-anim d2" style="align-items: center; gap: 18px;">
           <a class="btn btn-primary btn-lg" href="#download">
@@ -2265,49 +2279,6 @@
       </div>
     </section>
 
-    <section id="manual" class="snap-section reveal">
-      <div class="container">
-        <div class="section-head">
-          <h2>使用手册</h2>
-          <p>几分钟上手 Kapok 的全部核心操作与快捷键</p>
-        </div>
-
-        <div class="manual-grid">
-          <div class="manual-card">
-            <h3>导入与曲库监听</h3>
-            <p>直接将文件夹或音频文件拖入窗口，或在左侧栏空白处 / <code>⚙ → 曲库</code> 中导入，之后会自动检测曲库变更；已导入的目录可在 <code>⚙ → 曲库 → 曲库来源</code> 中查看或移除（不会删除磁盘文件）。</p>
-          </div>
-          <div class="manual-card">
-            <h3>收藏集与标签整理</h3>
-            <p>点击左侧栏「收藏集」和「标签」右侧的 <code>+</code> 即可新建；拖拽任意歌曲到收藏集、标签或「我喜欢的」即可快速归类（每首歌最多 5 个标签）；右键收藏集可自定义封面并支持子收藏集。</p>
-          </div>
-          <div class="manual-card">
-            <h3>大图播放与歌词</h3>
-            <p>点击左下角封面或<strong>再次点击正在播放的歌曲</strong>即可打开大图播放详情页；详情页内支持滚轮或 <code>←</code> / <code>→</code> 切歌、拖拽分隔线调节歌词栏宽度，右键歌词区可手动导入 <code>.lrc</code> / <code>.txt</code> 歌词。</p>
-          </div>
-          <div class="manual-card">
-            <h3>信息编辑与外观自定义</h3>
-            <p>右键任意歌曲 → <strong>「编辑...」</strong> 可修改歌名/歌手/专辑、更换内嵌封面、嵌入歌词及管理标签；在 <code>⚙ → 外观</code> 中可切换 6 套主题色、自定义背景图、调节窗口透明度或开启 <code>custom.css</code> 自定义样式。</p>
-          </div>
-        </div>
-
-        <div class="shortcut-box">
-          <h3>常用快捷键</h3>
-          <div class="shortcut-grid">
-            <div class="shortcut-item"><span>播放 / 暂停</span><span class="shortcut-keys"><kbd>Space</kbd></span></div>
-            <div class="shortcut-item"><span>展开 / 收起侧栏</span><span class="shortcut-keys"><kbd>Tab</kbd></span></div>
-            <div class="shortcut-item"><span>打开搜索</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>S</kbd></span></div>
-            <div class="shortcut-item"><span>新建播放列表</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>T</kbd></span></div>
-            <div class="shortcut-item"><span>切换下一个 / 上一个播放列表</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd></span></div>
-            <div class="shortcut-item"><span>最小化到托盘</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>W</kbd></span></div>
-            <div class="shortcut-item"><span>上一曲 / 下一曲</span><span class="shortcut-keys"><kbd>←</kbd> / <kbd>→</kbd></span></div>
-            <div class="shortcut-item"><span>关闭详情页</span><span class="shortcut-keys"><kbd>↓</kbd></span></div>
-            <div class="shortcut-item"><span>全屏切换</span><span class="shortcut-keys"><kbd>F11</kbd></span></div>
-          </div>
-        </div>
-      </div>
-    </section>
-
     <section id="download" class="snap-section reveal">
       <div class="container">
         <div class="section-head">
@@ -2492,7 +2463,7 @@
 
     function applyTheme(theme) {
       root.setAttribute("data-theme", theme);
-      toggleBtn.textContent = theme === "dark" ? "🌙" : "☀️";
+      toggleBtn.textContent = theme === "dark" ? "☀️" : "🌙";
       if (brandLogo) {
         brandLogo.src = theme === "dark" ? "./assets/icon.svg" : "./assets/icon-light.svg";
       }
@@ -3448,12 +3419,12 @@
     // ===== 中 / 英文一键切换 =====
     const I18N = {
       zh: {
-        pageTitle: "Kapok — 极简轻量的本地桌面音乐播放器",
+        pageTitle: "Kapok — 一间安静的画廊，只为音乐而留",
         navFeatures: "主要功能",
         navManual: "使用手册",
         navDownload: "下载",
         navFaq: "常见问题",
-        heroTitle: '为本地音乐而生的<br />极简<span class="title-highlight">桌面播放器</span>',
+        heroTitle: '一间安静的画廊<br />只为<span class="title-highlight">音乐</span>而留',
         ctaGet: "获取 Kapok",
         ctaExplore: "看看有什么",
         heroFootnote: "免费 · 开源 · 无广告 · AGPL-3.0",
@@ -3511,12 +3482,12 @@
         ],
       },
       en: {
-        pageTitle: "Kapok — Minimalist Local Desktop Music Player",
+        pageTitle: "Kapok — A Quiet Gallery, Made Just for Music",
         navFeatures: "Features",
         navManual: "Guide",
         navDownload: "Download",
         navFaq: "FAQ",
-        heroTitle: 'A Minimalist<br /><span class="title-highlight">Desktop Music Player</span>',
+        heroTitle: 'A Quiet Gallery<br />Made Just for <span class="title-highlight">Music</span>',
         ctaGet: "Get Kapok",
         ctaExplore: "See what's inside",
         heroFootnote: "Free · Open Source · Ad-Free · AGPL-3.0",
