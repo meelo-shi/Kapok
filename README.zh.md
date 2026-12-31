@@ -9,7 +9,7 @@
     <img src="src-tauri/icons/icon-light.svg" width="88" height="88" alt="Kapok Logo" />
   </picture>
   <h1>Kapok</h1>
-  <p>一间安静的画廊，只为音乐而留。</p>
+  <p>听有所见，藏有所归。</p>
   <p>
     <a href="https://github.com/meelo-shi/Kapok/releases">
       <img src="https://img.shields.io/github/v/release/meelo-shi/Kapok?style=flat-square&color=e88a2e" alt="Release" />
