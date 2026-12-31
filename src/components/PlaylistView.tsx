@@ -440,6 +440,14 @@ export function PlaylistView({ store, ctxMenuOpen, onContextMenu, onEditTrackTag
       icon: <IconFolderOutline size={14} />,
       onClick: () => void backend.revealInFileManager(tr.path),
     });
+    items.push({
+      id: "delete-file",
+      label: t(lang, "menuDeleteFile"),
+      icon: <IconTrash size={14} />,
+      danger: true,
+      separatorBefore: true,
+      onClick: () => void store.deleteTrackFromDisk(tr.id),
+    });
     onContextMenu(e.clientX, e.clientY, items);
   };
 

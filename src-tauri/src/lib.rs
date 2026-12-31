@@ -664,6 +664,46 @@ async fn cache_collection_cover(
 const ICON_LIGHT_RGBA: &[u8] = include_bytes!("../icons/icon-light.rgba");
 
 #[tauri::command]
+async fn delete_track_file(
+    state: State<'_, AppState>,
+    path: String,
+    stop_playback: bool,
+) -> Result<(), String> {
+    if stop_playback {
+        let _ = state.player.stop();
+    }
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let p = std::path::Path::new(&path);
+        if !p.exists() {
+            return Ok(());
+        }
+        if !p.is_file() {
+            return Err("Target path is not a file".into());
+        }
+        let mut last_err = None;
+        for attempt in 0..5 {
+            match std::fs::remove_file(p) {
+                Ok(()) => return Ok(()),
+                Err(e) => {
+                    last_err = Some(e);
+                    if attempt < 4 {
+                        std::thread::sleep(std::time::Duration::from_millis(60));
+                    }
+                }
+            }
+        }
+        Err(format!(
+            "Failed to delete file: {}",
+            last_err
+                .map(|e| e.to_string())
+                .unwrap_or_else(|| "unknown error".into())
+        ))
+    })
+    .await
+    .map_err(|e| format!("delete_track_file join error: {e}"))?
+}
+
+#[tauri::command]
 fn set_theme_icon(app: AppHandle, theme: String) {
     let icon = if theme == "light" {
         Some(tauri::image::Image::new(ICON_LIGHT_RGBA, 128, 128).to_owned())
@@ -862,6 +902,7 @@ pub fn run() {
             read_custom_css,
             open_custom_css,
             cache_collection_cover,
+            delete_track_file,
             set_theme_icon,
         ])
         .run(tauri::generate_context!())

@@ -6,6 +6,9 @@
   <title>Kapok — 听有所见，藏有所归</title>
   <meta name="description" content="Kapok 是一款极简、轻量的本地桌面音乐播放器，支持画廊视图、大图播放、拖拽整理曲库与自定义外观，支持 Windows 与 Linux。" />
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700;800&family=Noto+Serif+SC:wght@600;700;900&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <style>
     :root {
       --bg: #f7f7f9;
@@ -52,7 +55,7 @@
     }
 
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-family: "Plus Jakarta Sans", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
       background: var(--bg);
       color: var(--text);
       line-height: 1.6;
@@ -123,19 +126,24 @@
       padding: 0 32px;
     }
 
-    /* 顶部导航（悬浮固定，下滑动态收起，上滑动态拉出） */
+    /* 顶部导航（首屏完全透明融进背景；滚动后现毛玻璃，下滑收起上滑拉出） */
     header {
       position: fixed;
       top: 0;
       left: 0;
       right: 0;
       z-index: 50;
+      background: transparent;
+      border-bottom: 1px solid transparent;
+      transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), background 0.3s ease, border-color 0.3s ease, backdrop-filter 0.3s ease;
+      will-change: transform;
+    }
+
+    header.scrolled {
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       background: color-mix(in srgb, var(--bg) 82%, transparent);
-      border-bottom: 1px solid var(--border);
-      transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
-      will-change: transform;
+      border-bottom-color: var(--border);
     }
 
     header.header-hidden {
@@ -170,6 +178,8 @@
       display: flex;
       align-items: center;
       gap: 24px;
+      margin-left: 28px;
+      margin-right: auto;
       font-size: 14px;
       color: var(--text-muted);
     }
@@ -209,7 +219,7 @@
       min-height: 680px;
       display: flex;
       align-items: center;
-      padding: 74px 0 24px;
+      padding: 46px 0 18px;
       text-align: center;
       scroll-snap-align: start;
       overflow: hidden;
@@ -251,21 +261,24 @@
     }
 
     @keyframes gentleFloat {
-      0%, 100% { transform: translateY(0); }
-      50% { transform: translateY(-10px); }
+      0%, 100% { transform: translate3d(0, 0, 0); }
+      50% { transform: translate3d(0, -10px, 0); }
     }
 
     @keyframes gentleFloatSm {
-      0%, 100% { transform: translateY(0); }
-      50% { transform: translateY(-6px); }
+      0%, 100% { transform: translate3d(0, 0, 0); }
+      50% { transform: translate3d(0, -6px, 0); }
     }
 
     .hero h1 {
-      font-size: clamp(40px, 5.2vw, 66px);
+      font-family: "Playfair Display", "Noto Serif SC", Georgia, "Songti SC", serif;
+      font-size: clamp(42px, 5.4vw, 68px);
       line-height: 1.14;
-      letter-spacing: -0.03em;
-      font-weight: 800;
-      margin-bottom: 22px;
+      letter-spacing: 0.02em;
+      font-weight: 700;
+      margin-bottom: 16px;
+      will-change: transform;
+      backface-visibility: hidden;
     }
 
     .hero h1.hero-anim {
@@ -326,8 +339,10 @@
     }
 
     .btn-lg {
-      padding: 15px 40px;
-      font-size: 16px;
+      padding: 14px 32px;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
       border-radius: 14px;
     }
 
@@ -343,10 +358,10 @@
     .text-link-action {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      padding: 8px 10px;
-      font-size: 14px;
-      font-weight: 500;
+      gap: 6px;
+      padding: 10px 12px;
+      font-size: 16px;
+      font-weight: 600;
       color: var(--text-muted);
       transition: color 0.2s ease;
     }
@@ -378,7 +393,7 @@
 
     /* 预览主图（大方舒展地撑起首屏，同时保证一屏内完整不裁切） */
     .preview-shell {
-      max-width: min(980px, 92vh);
+      max-width: min(1080px, 102vh);
       margin: 0 auto;
     }
 
@@ -424,20 +439,90 @@
     }
 
     .preview-frame {
+      position: relative;
       border-radius: 10px;
-      overflow: hidden;
+      overflow: visible;
       border: 1px solid var(--border);
-      background: transparent;
+      background: #16181c;
       box-shadow: var(--shadow-lg);
       user-select: none;
       touch-action: pan-y;
-      cursor: grab;
-      animation: gentleFloat 4.8s ease-in-out 1s infinite;
-      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease, height 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      cursor: default;
+      will-change: transform;
+      backface-visibility: hidden;
+      animation: gentleFloat 4.8s ease-in-out 1.8s infinite;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+    }
+
+    .preview-frame.settled {
+      overflow: hidden;
     }
 
     .preview-frame:hover {
       animation-play-state: paused;
+    }
+
+    /* 首屏 12 张歌曲卡片从两侧归巢入框动画 */
+    .hero-base-img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 10px;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+    }
+
+    .preview-frame.settled .hero-base-img {
+      opacity: 1;
+    }
+
+    .hero-shell-mask {
+      position: absolute;
+      inset: 0;
+      border-radius: 10px;
+      overflow: hidden;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+    }
+
+    .preview-frame.settled .hero-shell-mask {
+      opacity: 0;
+    }
+
+    .hero-shell-mask img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .hero-shell-void {
+      position: absolute;
+      top: 7.2%;
+      left: 0;
+      right: 0;
+      bottom: 12.2%;
+      background: #16181c;
+    }
+
+    .hero-cards-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+    }
+
+    .preview-frame.settled .hero-cards-layer {
+      opacity: 0;
+    }
+
+    .hero-card-slice {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      will-change: transform, opacity;
+      transition: transform 1.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s ease;
     }
 
     .preview-frame:active {
@@ -550,6 +635,16 @@
       margin-bottom: 10px;
     }
 
+    .feature-text {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .feature-slot {
+      position: relative;
+    }
+
     .feature-text h3 {
       font-size: 24px;
       font-weight: 750;
@@ -564,30 +659,40 @@
     }
 
     .try-btn {
-      margin-top: 20px;
+      position: absolute;
+      bottom: 4px;
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 9px 18px;
-      border-radius: 10px;
-      border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
-      background: var(--accent-soft);
+      padding: 4px 2px;
+      border: none;
+      background: transparent;
       color: var(--accent);
       font-size: 14px;
       font-weight: 600;
+      white-space: nowrap;
       cursor: pointer;
-      transition: all 0.2s ease;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .feature-row:not(.reverse) .try-btn {
+      right: calc(100% + 18px);
+    }
+
+    .feature-row.reverse .try-btn {
+      left: calc(100% + 18px);
     }
 
     .try-btn:hover {
-      background: var(--accent);
-      color: #ffffff;
-      transform: translateY(-1px);
+      opacity: 0.82;
+      transform: translateX(3px);
+    }
+
+    .feature-row.reverse .try-btn:hover {
+      transform: translateX(-3px);
     }
 
     .try-btn.active {
-      background: var(--bg-soft);
-      border-color: var(--border);
       color: var(--text-muted);
     }
 
@@ -1534,6 +1639,438 @@
       color: var(--text-muted);
     }
 
+    /* ===== High-Fidelity Kapok Playground UI ===== */
+    .playground .mini-app {
+      --m-accent: #4a78a8;
+      --m-bg: 247, 248, 250;
+      --m-sidebar: 241, 244, 248;
+      --m-player: 255, 255, 255;
+      --m-alpha: 0.72;
+      --m-text: #1c2026;
+      --m-muted: #767d8a;
+      --m-border: rgba(24, 30, 42, 0.08);
+      --m-play-bg: #1c2026;
+      --m-play-fg: #ffffff;
+      --m-selected: rgba(74, 120, 168, 0.12);
+      --m-card-hover: rgba(24, 30, 42, 0.04);
+      font-family: "Plus Jakarta Sans", "Noto Sans SC", system-ui, sans-serif;
+    }
+
+    .playground .mini-app.dark {
+      --m-bg: 22, 24, 28;
+      --m-sidebar: 17, 19, 23;
+      --m-player: 16, 18, 22;
+      --m-text: #f0f1f4;
+      --m-muted: #8f95a3;
+      --m-border: rgba(255, 255, 255, 0.08);
+      --m-play-bg: #f0f1f4;
+      --m-play-fg: #121418;
+      --m-selected: rgba(74, 120, 168, 0.22);
+      --m-card-hover: rgba(255, 255, 255, 0.05);
+    }
+
+    .playground .mini-app-bg.bg-sky {
+      background-image: url("./assets/bg-summer-sky.jpg");
+      opacity: 0.4;
+    }
+
+    .playground .mini-sidebar {
+      width: 158px;
+      background: rgba(var(--m-sidebar), var(--m-alpha));
+      border-right: 1px solid var(--m-border);
+      padding: 10px 8px;
+      gap: 2px;
+    }
+
+    .playground .mini-side-section {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--m-muted);
+      padding: 10px 8px 4px;
+      letter-spacing: 0.02em;
+    }
+
+    .playground .mini-nav-item {
+      padding: 6px 8px;
+      border-radius: 8px;
+      font-size: 11.5px;
+      color: var(--m-text);
+    }
+
+    .playground .mini-nav-item .mini-sub-cnt {
+      font-size: 10px;
+      color: var(--m-muted);
+      display: block;
+      margin-top: 1px;
+    }
+
+    .playground .mini-icon-box {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      flex-shrink: 0;
+    }
+
+    .playground .mini-icon-box.fav {
+      background: color-mix(in srgb, var(--m-accent) 16%, transparent);
+      color: var(--m-accent);
+    }
+
+    .playground .mini-icon-box.all {
+      background: rgba(128, 136, 150, 0.14);
+      color: var(--m-text);
+    }
+
+    .playground .mini-topbar {
+      height: 36px;
+      padding: 0 12px;
+      background: rgba(var(--m-bg), calc(var(--m-alpha) * 0.92));
+      border-bottom: 1px solid var(--m-border);
+    }
+
+    .playground .mini-tab {
+      font-size: 11.5px;
+      padding: 8px 10px;
+      color: var(--m-muted);
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+    }
+
+    .playground .mini-tab.active {
+      color: var(--m-text);
+      font-weight: 600;
+      border-bottom-color: var(--m-accent);
+      background: transparent;
+    }
+
+    .playground .mini-appearance-popover {
+      top: 40px;
+      right: 12px;
+      width: 214px;
+      padding: 12px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.96);
+      color: #1c2026;
+      border: 1px solid rgba(20, 24, 34, 0.08);
+      box-shadow: 0 16px 38px rgba(15, 23, 42, 0.16);
+      backdrop-filter: blur(16px);
+    }
+
+    .playground .mini-app.dark .mini-appearance-popover {
+      background: rgba(30, 33, 40, 0.96);
+      color: #f0f1f4;
+      border-color: rgba(255, 255, 255, 0.1);
+      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.45);
+    }
+
+    .pop-sec-title {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--m-muted);
+      margin-bottom: 6px;
+    }
+
+    .pop-switch {
+      width: 30px;
+      height: 17px;
+      border-radius: 999px;
+      border: none;
+      background: #d5d9e2;
+      position: relative;
+      cursor: pointer;
+      transition: background 0.25s ease;
+      padding: 0;
+    }
+
+    .pop-switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+      transition: transform 0.25s ease;
+    }
+
+    .pop-switch.on {
+      background: var(--m-accent);
+    }
+
+    .pop-switch.on::after {
+      transform: translateX(13px);
+    }
+
+    .playground .mini-player-bar {
+      height: 54px;
+      padding: 0 14px;
+      background: rgba(var(--m-player), calc(var(--m-alpha) + 0.2));
+      border-top: 1px solid var(--m-border);
+      position: relative;
+    }
+
+    .playground .mini-seekbar {
+      position: absolute;
+      top: -1px;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: rgba(128, 136, 150, 0.18);
+    }
+
+    .playground .mini-seekbar-fill {
+      width: 32%;
+      height: 100%;
+      background: var(--m-accent);
+      position: relative;
+    }
+
+    .playground .mini-seekbar-fill::after {
+      content: "";
+      position: absolute;
+      right: -4px;
+      top: -2.5px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--m-accent);
+    }
+
+    .playground .mini-play-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--m-play-bg);
+      color: var(--m-play-fg);
+      font-size: 11px;
+    }
+
+    .playground .pg-gallery {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      width: 100%;
+    }
+
+    #demoPlayer .pg-gallery {
+      max-width: 450px;
+      margin: 0 auto;
+      gap: 8px 18px;
+    }
+
+    #demoPlayer .pg-album {
+      padding: 5px;
+    }
+
+    #demoPlayer .pg-album.guide-target.first-step::before {
+      bottom: auto;
+      top: 12px;
+      z-index: 20;
+    }
+
+    #demoOrganize .drag-track.guide-target.first-step::before {
+      bottom: auto;
+      top: calc(100% + 6px);
+      z-index: 20;
+    }
+
+    .playground .pg-album {
+      padding: 6px;
+      border-radius: 10px;
+      background: transparent;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background 0.18s ease, transform 0.18s ease;
+    }
+
+    .playground .pg-album:hover {
+      background: var(--m-card-hover);
+      transform: translateY(-2px);
+    }
+
+    .playground .pg-album-art {
+      aspect-ratio: 1 / 1;
+      border-radius: 9px;
+      margin-bottom: 6px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.14);
+    }
+
+    .playground .pg-album-name {
+      font-size: 11.5px;
+      font-weight: 650;
+      color: var(--m-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .playground .pg-album-sub {
+      font-size: 10px;
+      color: var(--m-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 02 Now Playing 真实浅色大图页 */
+    .playground .pg-now-playing {
+      background: #f5f6f8;
+      color: #1c2026;
+      padding: 14px 20px 64px;
+    }
+
+    .playground .pg-np-ambient {
+      opacity: 0.08;
+    }
+
+    .playground .pg-np-top {
+      color: #6b7280;
+    }
+
+    .playground .pg-np-arrow {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid rgba(20, 24, 34, 0.08);
+      color: #374151;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+
+    .playground .pg-np-lyrics {
+      text-align: center;
+      color: #aeb4c0;
+      font-size: 12px;
+      gap: 10px;
+    }
+
+    .playground .pg-np-lyrics .active-line {
+      color: #1c2026;
+      font-size: 13.5px;
+      font-weight: 700;
+    }
+
+    /* 03 真实列表视图行 */
+    .playground .drag-track {
+      display: grid;
+      grid-template-columns: 32px 1fr auto auto auto;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 10px;
+      border-radius: 9px;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--m-text);
+    }
+
+    .drag-fav-heart {
+      color: #e05263;
+      font-size: 13px;
+      line-height: 1;
+    }
+
+    .org-ctx-menu {
+      position: absolute;
+      z-index: 40;
+      min-width: 146px;
+      padding: 5px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.97);
+      border: 1px solid rgba(20, 24, 34, 0.1);
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
+      backdrop-filter: blur(12px);
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .org-ctx-menu.open {
+      display: flex;
+    }
+
+    .org-ctx-item {
+      border: none;
+      background: transparent;
+      color: #1c2026;
+      font-size: 11.5px;
+      text-align: left;
+      padding: 6px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .org-ctx-item:hover {
+      background: rgba(74, 120, 168, 0.12);
+      color: #1c2026;
+    }
+
+    .org-ctx-item.danger:hover {
+      background: rgba(224, 82, 99, 0.12);
+      color: #c93b4b;
+    }
+
+    .org-ctx-sep {
+      height: 1px;
+      background: rgba(20, 24, 34, 0.08);
+      margin: 3px 4px;
+    }
+
+    .playground .drag-track:hover {
+      background: rgba(24, 30, 42, 0.04);
+      border-color: var(--m-border);
+    }
+
+    .playground .drag-thumb {
+      width: 32px;
+      height: 32px;
+      border-radius: 6px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+    }
+
+    .playground .mini-tag-pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 500;
+      background: rgba(79, 143, 114, 0.12);
+      color: #3d7a5e;
+      margin-left: 4px;
+    }
+
+    .playground .mini-fmt-badge {
+      font-size: 9.5px;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgba(24, 30, 42, 0.06);
+      color: var(--m-muted);
+      font-weight: 600;
+    }
+
+    .playground .pg-edit-box {
+      background: #ffffff;
+      color: #1c2026;
+      border: 1px solid rgba(20, 24, 34, 0.1);
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22);
+    }
+
+    .playground .pg-edit-box input {
+      background: #f5f6f8;
+      border-color: #dde1e8;
+      color: #1c2026;
+    }
+
     .pg-edit-box input {
       width: 100%;
       padding: 6px 8px;
@@ -1554,6 +2091,10 @@
       .feature-row.reverse {
         grid-template-columns: 1fr;
         gap: 20px;
+      }
+      .try-btn {
+        position: static;
+        margin-top: 14px;
       }
       .feature-row.reverse .feature-text,
       .feature-row.reverse .feature-media {
@@ -1690,6 +2231,43 @@
       font-size: 14px;
       color: var(--text-muted);
       margin-top: 8px;
+    }
+
+    .faq-head {
+      position: relative;
+      max-width: 780px;
+      margin: 0 auto 36px;
+      text-align: center;
+    }
+
+    .faq-head h2 {
+      font-size: 30px;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+    }
+
+    .faq-guide-link {
+      position: absolute;
+      right: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--accent);
+      transition: opacity 0.2s ease;
+    }
+
+    .faq-guide-link:hover {
+      opacity: 0.8;
+    }
+
+    @media (max-width: 640px) {
+      .faq-guide-link {
+        position: static;
+        transform: none;
+        display: inline-block;
+        margin-top: 8px;
+      }
     }
 
     /* FAQ（固定宽度 + 下拉式平滑展开 + › 箭头旋转） */
@@ -1935,7 +2513,7 @@
         max-width: 1360px;
       }
       .preview-shell {
-        max-width: min(1100px, 96vh);
+        max-width: min(1180px, 106vh);
       }
       .pg-stage {
         height: 520px;
@@ -1949,6 +2527,72 @@
       .hero {
         padding-top: 48px;
       }
+    }
+
+    /* 图片点击放大灯箱 */
+    .feature-media img {
+      cursor: zoom-in;
+    }
+
+    .img-lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 28px;
+      background: rgba(12, 12, 14, 0.82);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+      cursor: zoom-out;
+    }
+
+    .img-lightbox.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .img-lightbox img {
+      max-width: 94vw;
+      max-height: 90vh;
+      width: auto;
+      height: auto;
+      border-radius: 14px;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
+      transform: scale(0.95);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      user-select: none;
+    }
+
+    .img-lightbox.open img {
+      transform: scale(1);
+    }
+
+    .img-lightbox-close {
+      position: fixed;
+      top: 20px;
+      right: 24px;
+      width: 40px;
+      height: 40px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(24, 24, 28, 0.65);
+      color: #fff;
+      font-size: 22px;
+      line-height: 1;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: background 0.16s ease, transform 0.16s ease;
+    }
+
+    .img-lightbox-close:hover {
+      background: rgba(255, 255, 255, 0.18);
+      transform: scale(1.06);
     }
   </style>
 </head>
@@ -1980,11 +2624,11 @@
   <main>
     <section class="hero">
       <div class="container">
-        <h1 class="hero-anim d1" data-i18n-html="heroTitle">听有所见<br /><span class="title-highlight">藏有所归</span></h1>
+        <h1 class="hero-anim d1" data-i18n-html="heroTitle">听有所见&ensp;藏有所归</h1>
 
         <div class="cta-group hero-anim d2" style="align-items: center; gap: 18px; margin-bottom: 24px;">
           <a class="btn btn-primary btn-lg" href="#download">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 3v12" />
               <path d="m7 11 5 5 5-5" />
               <path d="M5 20h14" />
@@ -1994,9 +2638,17 @@
           <a class="text-link-action" href="#features"><span data-i18n="ctaExplore">看看有什么</span> <span class="arrow-down" aria-hidden="true">↓</span></a>
         </div>
 
-        <div class="preview-shell hero-anim d4">
-          <div class="preview-frame" id="previewFrame" style="cursor: default;">
-            <img src="./assets/gallery-view.png" alt="Kapok 画廊视图" style="display:block; width:100%; height:auto;" />
+        <div class="preview-shell">
+          <div class="preview-frame" id="previewFrame">
+            <!-- 完整底图（卡片全部归位后无缝显现） -->
+            <img class="hero-base-img" id="heroBaseImg" src="./assets/hero-gallery.webp" alt="Kapok 画廊视图" />
+            <!-- 空软件框架（保留顶栏与底栏，中间先留空等待卡片飞入） -->
+            <div class="hero-shell-mask" aria-hidden="true">
+              <img src="./assets/hero-gallery.webp" alt="" />
+              <div class="hero-shell-void"></div>
+            </div>
+            <!-- 12 张歌曲卡片切片层（打开页面时从左右两侧按顺序归位） -->
+            <div class="hero-cards-layer" id="heroCardsLayer" aria-hidden="true"></div>
           </div>
         </div>
       </div>
@@ -2009,37 +2661,38 @@
             <div class="feature-text">
               <span class="feature-num" data-i18n="f1Num">01 / 外观</span>
               <h3 data-i18n="f1Title">外观自定义</h3>
-              <p data-i18n-html="f1Desc">无边框窗口，支持浅色 / 深色切换和 6 套主题色。可以换背景图、调窗口透明度，也支持自定义 <code>custom.css</code>。</p>
-              <button class="try-btn" type="button" data-try="slot1">试一试 →</button>
+              <p data-i18n-html="f1Desc">无边框窗口，支持浅色 / 深色切换和 6 套主题色<br />可换背景图、调窗口透明度，支持自定义主题</p>
             </div>
             <div class="feature-slot" id="slot1">
+              <button class="try-btn" type="button" data-try="slot1">试一试 →</button>
               <div class="feature-media">
-                <img src="./assets/transparent-window.png" alt="外观自定义演示" loading="lazy" />
+                <img id="featImg1" src="./assets/appearance-zh.webp" alt="外观自定义演示" loading="lazy" />
               </div>
               <div class="playground" id="demoAppearance">
               <div class="pg-stage" id="appStage">
-                <div class="mini-app" id="miniApp1" style="--m-alpha: 0.78;">
-                  <div class="mini-app-bg bg-sunset" id="miniAppBg"></div>
+                <div class="mini-app" id="miniApp1" style="--m-alpha: 0.72;">
+                  <div class="mini-app-bg bg-sky" id="miniAppBg"></div>
                   <div class="mini-body">
                     <div class="mini-sidebar">
                       <div class="mini-side-head"><span>◫</span><span>⌕</span></div>
                       <div class="mini-nav-item">
-                        <span class="mini-nav-left"><span class="mini-icon-box fav">●</span><span>Favorites</span></span>
-                        <span>2</span>
+                        <span class="mini-nav-left"><span class="mini-icon-box fav">♥</span><span>我喜欢的<span class="mini-sub-cnt">2 首</span></span></span>
                       </div>
                       <div class="mini-nav-item active">
-                        <span class="mini-nav-left"><span class="mini-icon-box all">■</span><span>All Tracks</span></span>
-                        <span>6</span>
+                        <span class="mini-nav-left"><span class="mini-icon-box all">♫</span><span>全部歌曲<span class="mini-sub-cnt">18 首</span></span></span>
                       </div>
-                      <div style="font-size:10px; opacity:.55; padding:6px 6px 2px;">Tags (3)</div>
-                      <div class="mini-nav-item" style="color:var(--m-accent);"><span>OST</span><span>3</span></div>
-                      <div class="mini-nav-item"><span>Piano</span><span>2</span></div>
+                      <div class="mini-side-section"><span>收藏集</span><span>+</span></div>
+                      <div class="mini-nav-item"><span>📁 Bach Works</span></div>
+                      <div class="mini-nav-item"><span>📁 Medieval BGM</span></div>
+                      <div class="mini-side-section"><span>标签 (4)</span><span>+</span></div>
+                      <div class="mini-nav-item" style="color:var(--m-accent);"><span>🏷 Instrumental</span><span>7</span></div>
+                      <div class="mini-nav-item"><span>🏷 Late Night</span><span>2</span></div>
                     </div>
                     <div class="mini-right">
                       <div class="mini-topbar">
                         <div class="mini-tabs">
-                          <span class="mini-tab active">Default</span>
-                          <span class="mini-tab">Late Night</span>
+                          <span class="mini-tab active">播放列表 1 ×</span>
+                          <span class="mini-tab">播放列表 2</span>
                           <span class="mini-tab">+</span>
                         </div>
                         <div class="mini-win-ctrls">
@@ -2048,24 +2701,28 @@
                         </div>
                       </div>
                       <div class="mini-appearance-popover" id="miniAppearancePopover">
+                        <div class="pop-sec-title">外观</div>
                         <div class="pop-row">
-                          <div class="pop-label"><span>外观主题</span><button class="pg-chip active" id="miniThemeBtn" type="button" style="padding:1px 7px; font-size:10px;">深色</button></div>
+                          <div class="pop-label">
+                            <span>🌙 深色模式</span>
+                            <button class="pop-switch" id="miniThemeBtn" type="button" aria-label="切换深色模式"></button>
+                          </div>
                         </div>
                         <div class="pop-row">
-                          <div class="pop-label"><span>主题色</span></div>
+                          <div class="pop-label"><span>🎨 主题色</span></div>
                           <div class="pg-group" style="gap:6px;">
-                            <span class="swatch active" data-accent="#f09336" style="background:#f09336" title="木棉橙"></span>
-                            <span class="swatch" data-accent="#4d9be6" style="background:#4d9be6" title="海蓝"></span>
-                            <span class="swatch" data-accent="#4f9d76" style="background:#4f9d76" title="松绿"></span>
-                            <span class="swatch" data-accent="#9b72cf" style="background:#9b72cf" title="紫罗兰"></span>
-                            <span class="swatch" data-accent="#e05c72" style="background:#e05c72" title="绯红"></span>
-                            <span class="swatch" data-accent="#7a8b99" style="background:#7a8b99" title="青灰"></span>
+                            <span class="swatch" data-accent="#e67e22" style="background:#e67e22" title="暖橙"></span>
+                            <span class="swatch" data-accent="#4f8f72" style="background:#4f8f72" title="鼠尾草绿"></span>
+                            <span class="swatch active" data-accent="#4a78a8" style="background:#4a78a8" title="雾霾蓝"></span>
+                            <span class="swatch" data-accent="#c94a5a" style="background:#c94a5a" title="绛红"></span>
+                            <span class="swatch" data-accent="#7c5cbf" style="background:#7c5cbf" title="暮紫"></span>
+                            <span class="swatch" data-accent="#64748b" style="background:#64748b" title="石墨灰"></span>
                           </div>
                         </div>
                         <div class="pop-row">
                           <div class="pop-label">
-                            <span>Background Image</span>
-                            <span id="customBgName" style="max-width:90px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">sunset.jpg</span>
+                            <span>🖼 背景图片</span>
+                            <span id="customBgName" style="max-width:86px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">summer-sky.jpg</span>
                           </div>
                           <div class="pg-group" style="gap:5px;">
                             <button class="pg-chip active" id="pickBgBtn" type="button" style="flex:1; padding:4px 8px; font-size:11px;">选择本地图片...</button>
@@ -2074,26 +2731,41 @@
                           </div>
                         </div>
                         <div class="pop-row">
-                          <div class="pop-label"><span>背景透明度</span><span id="miniOpacityVal">45%</span></div>
-                          <input class="pg-range" id="miniOpacity" type="range" min="0" max="100" value="45" style="width:100%;" />
+                          <div class="pop-label"><span>背景透明度</span><span id="miniOpacityVal">40%</span></div>
+                          <input class="pg-range" id="miniOpacity" type="range" min="0" max="100" value="40" style="width:100%;" />
                         </div>
                       </div>
                       <div class="mini-main">
                         <div class="pg-gallery">
-                          <div class="pg-album" style="background:var(--m-selected);">
-                            <div class="pg-album-art" style="background:linear-gradient(135deg,#f3a953,#c86b3c);"></div>
-                            <div class="pg-album-name" style="color:var(--m-accent);">Amber Dawn</div>
-                            <div class="pg-album-sub">Kapok Ensemble</div>
+                          <div class="pg-album">
+                            <div class="pg-album-art" style="background:linear-gradient(135deg,#e87a43,#2f4878);"></div>
+                            <div class="pg-album-name">One Step Ahead</div>
+                            <div class="pg-album-sub">Cephas19</div>
                           </div>
                           <div class="pg-album">
-                            <div class="pg-album-art" style="background:linear-gradient(135deg,#2b4c7e,#162238);"></div>
-                            <div class="pg-album-name">Midnight Rain</div>
-                            <div class="pg-album-sub">Nocturne</div>
+                            <div class="pg-album-art" style="background:linear-gradient(135deg,#c9a24b,#1d2d44);"></div>
+                            <div class="pg-album-name">Wheels Down</div>
+                            <div class="pg-album-sub">Adam Young</div>
                           </div>
                           <div class="pg-album">
-                            <div class="pg-album-art" style="background:linear-gradient(135deg,#4f8f72,#243b38);"></div>
-                            <div class="pg-album-name">Pine Breeze</div>
-                            <div class="pg-album-sub">Milo &amp; Paper</div>
+                            <div class="pg-album-art" style="background:linear-gradient(135deg,#357f6e,#1d3557);"></div>
+                            <div class="pg-album-name">Echoes of Hibernia</div>
+                            <div class="pg-album-sub">Florian Bur</div>
+                          </div>
+                          <div class="pg-album">
+                            <div class="pg-album-art" style="background:linear-gradient(135deg,#23252a,#8c1d18);"></div>
+                            <div class="pg-album-name">Last Call</div>
+                            <div class="pg-album-sub">Hudson Thames</div>
+                          </div>
+                          <div class="pg-album">
+                            <div class="pg-album-art" style="background:linear-gradient(135deg,#5a3e99,#1f8a9c);"></div>
+                            <div class="pg-album-name">Lose Control</div>
+                            <div class="pg-album-sub">Hedley</div>
+                          </div>
+                          <div class="pg-album">
+                            <div class="pg-album-art" style="background:linear-gradient(135deg,#d97b38,#3e2723);"></div>
+                            <div class="pg-album-name">Faster Than Light</div>
+                            <div class="pg-album-sub">Andreas Waldetoft</div>
                           </div>
                         </div>
                       </div>
@@ -2102,16 +2774,16 @@
                   <div class="mini-player-bar">
                     <div class="mini-seekbar"><div class="mini-seekbar-fill"></div></div>
                     <div class="mini-now-track">
-                      <span class="mini-now-art"></span>
+                      <span class="mini-now-art" style="background:linear-gradient(135deg,#d97b38,#3e2723);"></span>
                       <div style="line-height:1.2;">
-                        <div style="font-size:11px; font-weight:600;">Amber Dawn</div>
-                        <div style="font-size:10px; color:var(--m-muted);">Kapok Ensemble</div>
+                        <div style="font-size:11px; font-weight:600;">Faster Than Light</div>
+                        <div style="font-size:10px; color:var(--m-muted);">Andreas Waldetoft</div>
                       </div>
                     </div>
                     <div class="mini-play-ctrls">
                       <span>♡</span><span>⏮</span>
                       <button class="mini-play-btn" type="button" aria-label="播放">⏸</button>
-                      <span>⏭</span><span>⇄</span>
+                      <span>⏭</span><span>🔁</span>
                     </div>
                     <div class="mini-vol"><div class="mini-vol-fill"></div></div>
                   </div>
@@ -2129,30 +2801,34 @@
           <div class="feature-row reverse reveal">
             <div class="feature-text">
               <span class="feature-num" data-i18n="f2Num">02 / 播放</span>
-              <h3 data-i18n="f2Title">画廊与大图播放</h3>
-              <p data-i18n="f2Desc">支持画廊和列表两种视图。点左下角封面进入大图播放页，滚轮或方向键就能切歌，支持同步歌词。</p>
-              <button class="try-btn" type="button" data-try="slot2">试一试 →</button>
+              <h3 data-i18n="f2Title">画廊与播放详情</h3>
+              <p data-i18n-html="f2Desc">播放列表支持画廊与列表两种视图切换<br />点击正在播放的歌曲即可进入详情页，支持滚轮切歌和侧栏拉伸</p>
             </div>
             <div class="feature-slot" id="slot2">
+              <button class="try-btn" type="button" data-try="slot2">← 试一试</button>
               <div class="feature-media">
-                <img src="./assets/demo-now-playing.png" alt="画廊与大图播放演示" loading="lazy" />
+                <img src="./assets/demo-now-playing.webp" alt="画廊与大图播放演示" loading="lazy" />
               </div>
               <div class="playground" id="demoPlayer">
               <div class="pg-stage">
                 <div class="mini-app" style="--m-alpha: 1;">
                   <div class="mini-topbar">
                     <div class="mini-tabs">
-                      <span class="mini-tab active">画廊视图</span>
+                      <span class="mini-tab active">播放列表 1 ×</span>
+                      <span class="mini-tab">播放列表 2</span>
+                      <span class="mini-tab">+</span>
                     </div>
-                    <span>点击任意专辑封面进入大图播放</span>
+                    <div class="mini-win-ctrls">
+                      <span>⚙</span><span>—</span><span>□</span><span>×</span>
+                    </div>
                   </div>
                   <div class="mini-body">
-                    <div class="mini-main" id="playerViewContainer" style="justify-content:center; padding:18px 22px;"></div>
+                    <div class="mini-main" id="playerViewContainer" style="justify-content:center; padding:16px 22px;"></div>
                     <div class="pg-now-playing" id="nowPlayingOverlay">
                       <div class="pg-np-ambient" id="npAmbient"></div>
                       <div class="pg-np-top">
-                        <span>Now Playing · 播放详情</span>
-                        <button class="pg-chip" id="npCloseBtn" type="button" style="padding:2px 9px; font-size:11px;">收起 ↓</button>
+                        <button class="pg-chip" id="npCloseBtn" type="button" style="padding:2px 9px; font-size:11px;">⌄ 收起</button>
+                        <div class="mini-win-ctrls"><span>—</span><span>□</span><span>×</span></div>
                       </div>
                       <div class="pg-np-main">
                         <div class="pg-np-cover-wrap">
@@ -2163,27 +2839,44 @@
                           <button class="pg-np-arrow" id="npNextBtn" type="button" title="下一曲">›</button>
                         </div>
                         <div class="pg-np-lyrics" id="npLyricsBox">
-                          <div style="margin-bottom:6px;">
-                            <div id="npTitle" style="color:#f8f9fc; font-size:17px; font-weight:750;">Amber Dawn</div>
-                            <div id="npArtist" style="color:var(--m-muted); font-size:12px;">Kapok Ensemble</div>
+                          <div style="margin-bottom:8px;">
+                            <div id="npTitle" style="color:#1c2026; font-size:16px; font-weight:750;">Last Call</div>
+                            <div id="npArtist" style="color:#767d8a; font-size:11.5px;">Hudson Thames</div>
                           </div>
-                          <div id="npLyric1">清晨微光漫过窗台</div>
-                          <div id="npLyric2" class="active-line">城市在暖色里慢慢醒来</div>
-                          <div id="npLyric3">把这一刻留给耳机里的旋律</div>
+                          <div id="npLyric1">Another song about getting drunk</div>
+                          <div id="npLyric2" class="active-line">It's too late for conversation</div>
+                          <div id="npLyric3">My mind is on vacation</div>
                         </div>
                       </div>
                       <div class="pg-np-bar">
-                        <span>01:42</span>
+                        <span>01:28</span>
                         <div class="pg-np-progress"><div class="pg-np-progress-fill"></div></div>
-                        <span>03:34</span>
+                        <span>03:36</span>
                       </div>
                     </div>
+                  </div>
+                  <div class="mini-player-bar">
+                    <div class="mini-seekbar"><div class="mini-seekbar-fill"></div></div>
+                    <div class="mini-now-track">
+                      <span class="mini-now-art" style="background:linear-gradient(135deg,#23252a,#8c1d18);"></span>
+                      <div style="line-height:1.2;">
+                        <div style="font-size:11px; font-weight:600;">Last Call</div>
+                        <div style="font-size:10px; color:var(--m-muted);">Hudson Thames</div>
+                      </div>
+                    </div>
+                    <div class="mini-play-ctrls">
+                      <span>♡</span><span>⏮</span>
+                      <button class="mini-play-btn" type="button" aria-label="播放">⏸</button>
+                      <span>⏭</span><span>🔁</span>
+                    </div>
+                    <div class="mini-vol"><div class="mini-vol-fill"></div></div>
                   </div>
                 </div>
               </div>
               <div class="pg-guide" id="guide2">
                 <span class="guide-step current" data-step="open">① 点击任意封面进入大图播放</span>
                 <span class="guide-step" data-step="next">② 点「›」切歌看封面与歌词</span>
+                <span class="guide-step" data-step="wheel">③ 滑动滚轮切歌</span>
                 <span class="guide-done-msg">✓ 播放体验完成</span>
               </div>
             </div>
@@ -2194,37 +2887,40 @@
             <div class="feature-text">
               <span class="feature-num" data-i18n="f3Num">03 / 整理</span>
               <h3 data-i18n="f3Title">收藏集与标签</h3>
-              <p data-i18n="f3Desc">支持多层嵌套收藏集（可自定义封面）和标签分类。把歌曲拖到左侧栏即可归类，右键可直接编辑元数据、封面和内嵌歌词。</p>
-              <button class="try-btn" type="button" data-try="slot3">试一试 →</button>
+              <p data-i18n-html="f3Desc">支持多层嵌套收藏集（可自定义封面）与标签分类<br />支持拖拽归类<br />右键可编辑元数据、封面与内嵌歌词</p>
             </div>
             <div class="feature-slot" id="slot3">
+              <button class="try-btn" type="button" data-try="slot3">试一试 →</button>
               <div class="feature-media">
-                <img src="./assets/demo-drag.png" alt="收藏集与标签拖拽演示" loading="lazy" />
+                <img id="featImg3" src="./assets/demo-drag.webp" alt="收藏集与标签拖拽演示" loading="lazy" />
               </div>
               <div class="playground" id="demoOrganize">
               <div class="pg-stage">
                 <div class="mini-app" style="--m-alpha: 1;">
                   <div class="mini-topbar">
-                    <span>试试把右侧歌曲拖到左侧分类，或右键编辑</span>
-                    <span id="orgToast" style="color:var(--m-accent); font-weight:600;"></span>
+                    <div class="mini-tabs">
+                      <span class="mini-tab active">播放列表 1 ×</span>
+                      <span class="mini-tab">播放列表 2</span>
+                      <span class="mini-tab">+</span>
+                    </div>
+                    <div class="mini-win-ctrls"><span>⚙</span><span>—</span><span>□</span><span>×</span></div>
                   </div>
                   <div class="mini-body">
                     <div class="mini-sidebar" id="orgSidebar">
+                      <div class="mini-side-head"><span>◫</span><span>⌕</span></div>
                       <div class="mini-nav-item" data-drop="fav" data-toggle="fav" style="cursor:pointer;">
                         <span><span id="arrow-fav">▸</span> ♥ 我喜欢的</span><span id="cnt-fav">1</span>
                       </div>
                       <div class="folder-children" id="children-fav"></div>
 
-                      <div class="mini-nav-item" data-drop="col" data-toggle="col" style="cursor:pointer;">
-                        <span><span id="arrow-col">▸</span> 📁 深夜循环</span><span id="cnt-col">1</span>
-                      </div>
-                      <div class="folder-children" id="children-col"></div>
+                      <div class="mini-side-section" data-ctx-sec="col"><span>收藏集</span><span>+</span></div>
+                      <div id="orgColList"></div>
 
-                      <div style="font-size:10px; opacity:.5; padding:6px 8px 2px;">标签</div>
-                      <div class="mini-nav-item" data-drop="tag:OST"><span># OST</span></div>
-                      <div class="mini-nav-item" data-drop="tag:Piano"><span># Piano</span></div>
+                      <div class="mini-side-section" data-ctx-sec="tag"><span>标签</span><span>+</span></div>
+                      <div id="orgTagList"></div>
                     </div>
-                    <div class="mini-main" id="orgTrackList"></div>
+                    <div class="mini-main" id="orgTrackList" style="padding:10px 12px; gap:4px;"></div>
+                    <div class="org-ctx-menu" id="orgCtxMenu"></div>
                     <div class="pg-edit-modal" id="orgEditModal">
                       <div class="pg-edit-box">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -2234,7 +2930,7 @@
                         <div class="pg-edit-body">
                           <div class="pg-edit-cover-col">
                             <div class="pg-edit-cover" id="editCoverPreview"></div>
-                            <button class="pg-chip" id="editCoverBtn" type="button" style="width:100%; padding:3px 0; font-size:10px;">更换封面...</button>
+                            <button class="pg-chip" id="editCoverBtn" type="button" disabled style="width:100%; padding:3px 0; font-size:10px; pointer-events:none; cursor:default; opacity:0.7;">更换封面...</button>
                             <input id="editCoverInput" type="file" accept="image/*" hidden />
                           </div>
                           <div class="pg-edit-fields">
@@ -2288,7 +2984,6 @@
       <div class="container">
         <div class="section-head">
           <h2 data-i18n="dlTitle">选择系统版本</h2>
-          <p id="releaseVersionHint" data-i18n="dlSub">选择你的电脑系统下载对应安装包。</p>
         </div>
         <div class="download-layout" id="downloadLayout">
           <div class="download-grid">
@@ -2335,8 +3030,9 @@
 
     <section id="faq" class="snap-section reveal">
       <div class="container">
-        <div class="section-head">
+        <div class="faq-head">
           <h2 data-i18n="faqTitle">常见问题</h2>
+          <a class="faq-guide-link" href="./guide.html" data-i18n="faqGuideLink">不清楚？看看使用手册 →</a>
         </div>
         <div class="faq-list" id="faqList">
           <div class="faq-item">
@@ -2372,7 +3068,7 @@
               <span class="faq-chevron" aria-hidden="true">›</span>
             </button>
             <div class="faq-content"><div class="faq-content-inner">
-              <p data-i18n-html="a4">右键任意歌曲是 Kapok 最全的曲库管理入口：点击 <strong>「编辑...」</strong> 可以完整编辑音频文件的元数据（歌名、歌手、专辑歌手、专辑、作曲家、年份、流派、音轨号/总音轨、碟号/总碟数、注释），并支持直接<strong>更换或移除内嵌封面</strong>、<strong>导入或移除内嵌歌词</strong>。此外，右键菜单还支持<strong>自定义标签</strong>、<strong>查看音频频谱</strong>（方便鉴别真假无损）、移动到文件夹以及在文件管理器中定位。</p>
+              <p data-i18n-html="a4">右键任意歌曲是 Kapok 最全的曲库管理入口：点击 <strong>「编辑...」</strong> 可以完整编辑音频文件的元数据，并支持<strong>更换或移除内嵌封面</strong>、<strong>导入或移除内嵌歌词</strong>。</p>
             </div></div>
           </div>
           <div class="faq-item">
@@ -2390,7 +3086,7 @@
               <span class="faq-chevron" aria-hidden="true">›</span>
             </button>
             <div class="faq-content"><div class="faq-content-inner">
-              <p data-i18n="a6">不会。移除曲库来源或删除收藏集，只会影响播放器里的列表，绝不会删除或移动你硬盘里的原始音频文件。</p>
+              <p data-i18n="a6">不会。移除曲库来源、播放列表或收藏集只会影响软件里的列表，不会删除硬盘上的文件；只有右键单曲并选择「删除本地文件...」（二次确认后）才会删除硬盘上的该音频文件。</p>
             </div></div>
           </div>
           <div class="faq-item">
@@ -2455,6 +3151,11 @@
       </div>
     </div>
   </footer>
+
+  <div class="img-lightbox" id="imgLightbox" role="dialog" aria-modal="true" aria-hidden="true">
+    <button class="img-lightbox-close" id="imgLightboxClose" type="button" aria-label="Close">×</button>
+    <img id="imgLightboxImg" src="" alt="" />
+  </div>
 
   <script>
     // 主题切换（默认跟随浏览器/系统深浅色，并实时响应变化；手动点击后优先使用手动选择）
@@ -2532,6 +3233,11 @@
     }
 
     window.addEventListener("wheel", (e) => {
+      // 灯箱打开时不触发页面滚轮切换
+      if (document.getElementById("imgLightbox")?.classList.contains("open")) {
+        e.preventDefault();
+        return;
+      }
       // 小屏或快捷键缩放时不接管
       if (window.innerWidth <= 820 || window.innerHeight <= 680 || e.ctrlKey) return;
       if (Math.abs(e.deltaY) < 12) return;
@@ -2591,6 +3297,7 @@
 
     window.addEventListener("scroll", () => {
       const currentY = window.scrollY;
+      siteHeader.classList.toggle("scrolled", currentY > 40);
       if (currentY <= 40) {
         siteHeader.classList.remove("header-hidden");
       } else if (currentY > lastScrollY + 4) {
@@ -2618,6 +3325,11 @@
     }
 
     // 「试一试」按钮：在演示图/GIF 与交互式窗口之间切换
+    function getTryBtnLabel(btn, isInteractive, d) {
+      if (isInteractive) return d.backBtn;
+      return btn.closest(".feature-row.reverse") ? d.tryBtnLeft : d.tryBtn;
+    }
+
     document.querySelectorAll(".try-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const slot = document.getElementById(btn.dataset.try);
@@ -2625,12 +3337,12 @@
         const isInteractive = slot.classList.toggle("interactive");
         btn.classList.toggle("active", isInteractive);
         const d = I18N[currentLang] || I18N.zh;
-        btn.textContent = isInteractive ? d.backBtn : d.tryBtn;
+        btn.textContent = getTryBtnLabel(btn, isInteractive, d);
       });
     });
 
     // 通用步进引导控制器（带动态脉冲光点 + 可定制首次引导气泡）
-    function createGuide(containerId, targetMap, firstHint = "点这里试试 ↓") {
+    function createGuide(containerId, targetMap, firstHint = "点这里试试 ↓", stepHints = null) {
       const box = document.getElementById(containerId);
       const steps = Array.from(box.querySelectorAll(".guide-step"));
       const doneMsg = box.querySelector(".guide-done-msg");
@@ -2645,13 +3357,21 @@
         });
         const next = steps.find((el) => !completed.has(el.dataset.step));
         if (next && targetMap[next.dataset.step]) {
-          const targets = Array.from(document.querySelectorAll(targetMap[next.dataset.step]));
+          const stepKey = next.dataset.step;
+          const targets = Array.from(document.querySelectorAll(targetMap[stepKey]));
           targets.forEach((el, i) => {
             el.classList.add("guide-target");
-            // 只在用户尚未完成任何一步时，给第一个目标加上指向箭头提示
-            if (completed.size === 0 && i === 0) {
+            const isEn = document.documentElement.lang === "en";
+            if (stepHints && stepHints[stepKey] && i === 0) {
               el.classList.add("first-step");
-              el.setAttribute("data-hint", firstHint);
+              el._hintZh = stepHints[stepKey].zh;
+              el._hintEn = stepHints[stepKey].en;
+              el.setAttribute("data-hint", isEn ? el._hintEn : el._hintZh);
+            } else if (completed.size === 0 && i === 0) {
+              el.classList.add("first-step");
+              el._hintZh = firstHint;
+              el._hintEn = firstHint.includes("拖") ? "Drag to sidebar ↙" : "Click here ↓";
+              el.setAttribute("data-hint", isEn ? el._hintEn : el._hintZh);
             }
           });
         }
@@ -2686,11 +3406,19 @@
     const guide2Done = createGuide("guide2", {
       open: '#playerViewContainer [data-idx="0"]',
       next: "#npNextBtn",
+      wheel: "#demoPlayer .pg-np-cover-wrap",
+    }, "点这里试试 ↓", {
+      open: { zh: "点这里试试 ↓", en: "Click here ↓" },
+      next: { zh: "点这里切歌 ↓", en: "Click to switch ↓" },
+      wheel: { zh: "试试滚动鼠标滚轮 ↕", en: "Try scrolling mouse wheel ↕" },
     });
     const guide3Done = createGuide("guide3", {
       drag: '#orgTrackList .drag-track[data-id="0"]',
-      edit: '#orgTrackList [data-edit="0"]',
-    }, "按住拖到左侧试试 ↙");
+      edit: '#orgTrackList .drag-track[data-id="0"]',
+    }, "按住拖到左侧试试 ↙", {
+      drag: { zh: "按住拖到左侧试试 ↙", en: "Drag to sidebar ↙" },
+      edit: { zh: "右键点击编辑试试 ↗", en: "Right-click to edit ↗" },
+    });
 
     // ===== 01 外观自定义沙盒（原生内置 ⚙ 浮层） =====
     const miniApp1 = document.getElementById("miniApp1");
@@ -2706,8 +3434,8 @@
     });
 
     miniThemeBtn.addEventListener("click", () => {
-      const isLight = miniApp1.classList.toggle("light");
-      miniThemeBtn.textContent = isLight ? "浅色" : "深色";
+      const isDark = miniApp1.classList.toggle("dark");
+      miniThemeBtn.classList.toggle("on", isDark);
     });
 
     const miniAppBg = document.getElementById("miniAppBg");
@@ -2724,7 +3452,7 @@
       if (!file) return;
       if (customBgUrl) URL.revokeObjectURL(customBgUrl);
       customBgUrl = URL.createObjectURL(file);
-      miniAppBg.classList.remove("bg-sunset");
+      miniAppBg.classList.remove("bg-sky");
       miniAppBg.style.backgroundImage = `url("${customBgUrl}")`;
       customBgName.textContent = file.name;
       guide1Done("bg");
@@ -2737,7 +3465,7 @@
       }
       bgFileInput.value = "";
       miniAppBg.style.backgroundImage = "";
-      miniAppBg.classList.remove("bg-sunset");
+      miniAppBg.classList.remove("bg-sky");
       customBgName.textContent = "无背景";
     });
 
@@ -2762,36 +3490,42 @@
         artist: "Kapok Ensemble",
         art: "linear-gradient(135deg, #f3a953 0%, #c86b3c 100%)",
         lyrics: ["清晨微光漫过窗台", "城市在暖色里慢慢醒来", "把这一刻留给耳机里的旋律"],
+        lyricsEn: ["Morning light spills across the sill", "The city wakes in a warm amber glow", "Keep this quiet moment in your headphones"],
       },
       {
         title: "Midnight Rain",
         artist: "Nocturne",
         art: "linear-gradient(135deg, #2b4c7e 0%, #162238 100%)",
         lyrics: ["雨点轻轻敲在玻璃上", "霓虹在积水里晃成一片星海", "整座城市只剩下钢琴声"],
+        lyricsEn: ["Soft raindrops tap against the glass", "Neon lights ripple like a sea of stars", "Only the piano stays awake tonight"],
       },
       {
         title: "Pine Breeze",
         artist: "Milo & Paper",
         art: "linear-gradient(135deg, #4f8f72 0%, #243b38 100%)",
         lyrics: ["松林间的风穿过山谷", "远处的薄雾正在慢慢散开", "时间在这里慢了下来"],
+        lyricsEn: ["A cool pine breeze drifts through the valley", "Distant mist fades into the afternoon", "Time slows down when the music plays"],
       },
       {
         title: "Glass Harbor",
         artist: "Sora Wave",
         art: "linear-gradient(135deg, #c68fa3 0%, #6f6188 100%)",
         lyrics: ["晚霞落进安静的海湾", "水面像一面微亮的玻璃", "远方的灯火一盏盏亮起"],
+        lyricsEn: ["Sunset settles over the quiet bay", "Still water shines like tinted glass", "Harbor lights flicker one by one"],
       },
       {
         title: "Quiet Morning",
         artist: "Studio K",
         art: "linear-gradient(135deg, #d8cab8 0%, #8f7e6a 100%)",
         lyrics: ["阳光斜斜照在桌角", "空气里飘着淡淡的咖啡香", "按下播放键开始新的一天"],
+        lyricsEn: ["Sunlight leans across the desk", "Warm coffee lingers in the air", "Press play and let the morning begin"],
       },
       {
         title: "Distant Lights",
         artist: "Harbor Trio",
         art: "linear-gradient(135deg, #3c5d6b 0%, #1d2e38 100%)",
         lyrics: ["夜色笼罩着远处的海岸", "微弱的光点在海平线闪烁", "旋律陪着晚风慢慢远去"],
+        lyricsEn: ["Night falls along the distant shore", "Faint lanterns shimmer on the horizon", "The melody drifts out with the evening tide"],
       },
     ];
 
@@ -2807,29 +3541,64 @@
     const npL2 = document.getElementById("npLyric2");
     const npL3 = document.getElementById("npLyric3");
 
-    npCoverTrack.innerHTML = demoTracks.map((t) => `<div class="pg-np-cover-slide" style="background:${t.art}"></div>`).join("");
+    const npLen = demoTracks.length;
+    const npLoopTracks = [...demoTracks, ...demoTracks, ...demoTracks];
+    npCoverTrack.innerHTML = npLoopTracks.map((t) => `<div class="pg-np-cover-slide" style="background:${t.art}"></div>`).join("");
     const npSlides = Array.from(npCoverTrack.querySelectorAll(".pg-np-cover-slide"));
+    let npTrackPos = npLen; // 初始停在中间那一组
+    let npSnapTimer = null;
 
-    function updateCoverCarousel(activeIdx) {
+    function setTrackPosition(pos, instant = false, durationMs = 320) {
       const step = 220;
-      npCoverTrack.style.transform = `translateX(${-activeIdx * step}px)`;
+      if (instant) {
+        npCoverTrack.style.transition = "none";
+      } else {
+        npCoverTrack.style.transition = `transform ${durationMs}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+      }
+      npCoverTrack.style.transform = `translateX(${-pos * step}px)`;
       npSlides.forEach((slide, i) => {
-        slide.classList.toggle("active", i === activeIdx);
+        slide.classList.toggle("active", i === pos);
       });
+      if (instant) {
+        void npCoverTrack.offsetWidth;
+      }
     }
 
-    function openNowPlaying(idx, animateLyrics = false) {
-      npIndex = (idx + demoTracks.length) % demoTracks.length;
+    function openNowPlaying(idx, animateLyrics = false, stepDelta = 0, durationMs = 320) {
+      clearTimeout(npSnapTimer);
+      if (stepDelta !== 0) {
+        // 如果已接近边缘组，先无感拉回中间组再滑动，确保高速连续滚动也不会撞边
+        if (npTrackPos <= 1 || npTrackPos >= npLen * 3 - 2) {
+          npTrackPos = npLen + ((npTrackPos % npLen) + npLen) % npLen;
+          setTrackPosition(npTrackPos, true);
+        }
+        npTrackPos += stepDelta;
+        npIndex = ((npTrackPos % npLen) + npLen) % npLen;
+        setTrackPosition(npTrackPos, false, durationMs);
+
+        if (npTrackPos < npLen || npTrackPos >= npLen * 2) {
+          const targetMid = npLen + npIndex;
+          npSnapTimer = setTimeout(() => {
+            npTrackPos = targetMid;
+            setTrackPosition(npTrackPos, true);
+          }, durationMs + 35);
+        }
+      } else {
+        npIndex = ((idx % npLen) + npLen) % npLen;
+        npTrackPos = npLen + npIndex;
+        setTrackPosition(npTrackPos, true);
+      }
+
       const t = demoTracks[npIndex];
-      updateCoverCarousel(npIndex);
       npAmbient.style.background = t.art;
 
       const applyText = () => {
+        const lines = currentLang === "en" ? t.lyricsEn : t.lyrics;
         npTitle.textContent = t.title;
         npArtist.textContent = t.artist;
-        npL1.textContent = t.lyrics[0];
-        npL2.textContent = t.lyrics[1];
-        npL3.textContent = t.lyrics[2];
+        npL1.textContent = lines[0];
+        npL2.textContent = lines[1];
+        npL3.textContent = lines[2];
       };
 
       if (animateLyrics) {
@@ -2863,20 +3632,43 @@
 
     document.getElementById("npCloseBtn").addEventListener("click", () => nowPlayingOverlay.classList.remove("open"));
     document.getElementById("npPrevBtn").addEventListener("click", () => {
-      openNowPlaying(npIndex - 1, true);
+      openNowPlaying(npIndex - 1, true, -1);
       guide2Done("next");
     });
     document.getElementById("npNextBtn").addEventListener("click", () => {
-      openNowPlaying(npIndex + 1, true);
+      openNowPlaying(npIndex + 1, true, 1);
       guide2Done("next");
     });
+
+    // 鼠标悬停在大图播放页内时，支持随滚轮速度动态响应的切歌（不触发外层网页翻屏）
+    let npLastWheelAt = 0;
+    nowPlayingOverlay.addEventListener("wheel", (e) => {
+      if (!nowPlayingOverlay.classList.contains("open")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (Math.abs(e.deltaY) < 6) return;
+
+      const now = performance.now();
+      const dt = now - npLastWheelAt;
+      if (dt < 55) return; // 仅过滤触控板同帧抖动，保留高速滚轮连发
+      npLastWheelAt = now;
+
+      const dir = e.deltaY > 0 ? 1 : -1;
+      // 根据滚轮间隔自适应滑动耗时：快滚极速跟手(110ms)，慢滚从容柔和(320ms)
+      const durationMs = dt < 100 ? 110 : dt < 190 ? 180 : 320;
+      openNowPlaying(npIndex + dir, dt >= 140, dir, durationMs);
+      guide2Done("next");
+      guide2Done("wheel");
+    }, { passive: false });
+
     renderPlayerView();
 
     // ===== 03 收藏集与标签拖拽 + 右键编辑沙盒 =====
     const orgTracks = [
-      { id: 0, title: "Amber Dawn", artist: "Kapok Ensemble", album: "Warm Gallery", year: "2026", genre: "Ambient", art: "linear-gradient(135deg,#f3a953,#c86b3c)", tags: ["OST"], fav: false, col: false },
-      { id: 1, title: "Midnight Rain", artist: "Nocturne", album: "Late Night", year: "2025", genre: "Piano", art: "linear-gradient(135deg,#2b4c7e,#162238)", tags: ["Piano"], fav: true, col: false },
-      { id: 2, title: "Pine Breeze", artist: "Milo & Paper", album: "Forest Notes", year: "2026", genre: "Acoustic", art: "linear-gradient(135deg,#4f8f72,#243b38)", tags: [], fav: false, col: true },
+      { id: 0, title: "One Step Ahead", artist: "Cephas19", album: "Single", year: "2026", genre: "Electronic", fmt: "FLAC 16bit", dur: "2:36", art: "linear-gradient(135deg,#e87a43,#2f4878)", tags: ["Instrumental"], fav: false, col: false },
+      { id: 1, title: "Wheels Down", artist: "Adam Young", album: "The Spirit of St. Louis", year: "2016", genre: "Score", fmt: "FLAC 16bit", dur: "3:38", art: "linear-gradient(135deg,#c9a24b,#1d2d44)", tags: ["Piano"], fav: true, col: false },
+      { id: 2, title: "Last Call", artist: "Hudson Thames", album: "Last Call", year: "2015", genre: "Pop", fmt: "FLAC 16bit", dur: "3:36", art: "linear-gradient(135deg,#23252a,#8c1d18)", tags: ["Late Night"], fav: false, col: true },
+      { id: 3, title: "Echoes of Hibernia", artist: "Florian Bur", album: "Dóchas", year: "2021", genre: "Celtic", fmt: "FLAC 24bit", dur: "2:30", art: "linear-gradient(135deg,#357f6e,#1d3557)", tags: ["Instrumental"], fav: false, col: false },
     ];
     let currentOrgView = "all";
     let editingTrackId = null;
@@ -2894,23 +3686,54 @@
     const editCoverBtn = document.getElementById("editCoverBtn");
     const editCoverInput = document.getElementById("editCoverInput");
 
-    editCoverBtn.addEventListener("click", () => editCoverInput.click());
-    editCoverInput.addEventListener("change", () => {
-      const f = editCoverInput.files && editCoverInput.files[0];
-      if (!f) return;
-      const url = URL.createObjectURL(f);
-      editCoverPreview.style.backgroundImage = `url("${url}")`;
-    });
+    function showOrgToast() {}
 
-    function showOrgToast(msg) {
-      orgToast.textContent = msg;
-      clearTimeout(showOrgToast._t);
-      showOrgToast._t = setTimeout(() => { orgToast.textContent = ""; }, 2200);
+    const orgCtxMenu = document.getElementById("orgCtxMenu");
+    const orgColList = document.getElementById("orgColList");
+    const orgTagList = document.getElementById("orgTagList");
+    const orgMiniBody = orgTrackList.closest(".mini-body");
+
+    let orgCollections = [
+      { id: "col-0", name: "Bach Works", open: false, trackIds: [2] },
+    ];
+    let orgTags = ["Instrumental", "Late Night", "Piano"];
+    let favOpen = false;
+    let lastAddedId = null;
+
+    function closeOrgCtxMenu() {
+      orgCtxMenu.classList.remove("open");
+    }
+
+    document.addEventListener("click", closeOrgCtxMenu);
+
+    function showOrgCtxMenu(e, items) {
+      e.preventDefault();
+      e.stopPropagation();
+      const rect = orgMiniBody.getBoundingClientRect();
+      const x = Math.min(e.clientX - rect.left, rect.width - 156);
+      const y = Math.min(e.clientY - rect.top, rect.height - items.length * 32 - 14);
+      orgCtxMenu.style.left = `${Math.max(8, x)}px`;
+      orgCtxMenu.style.top = `${Math.max(8, y)}px`;
+      orgCtxMenu.innerHTML = items.map((it, idx) =>
+        it.sep
+          ? `<div class="org-ctx-sep"></div>`
+          : `<button class="org-ctx-item ${it.danger ? "danger" : ""}" type="button" data-ctx-idx="${idx}">${it.label}</button>`
+      ).join("");
+      orgCtxMenu.querySelectorAll("[data-ctx-idx]").forEach((btn) => {
+        btn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          const item = items[Number(btn.dataset.ctxIdx)];
+          closeOrgCtxMenu();
+          if (item && item.action) item.action();
+        });
+      });
+      orgCtxMenu.classList.add("open");
     }
 
     function openEditModal(id) {
       const t = orgTracks.find((x) => x.id === id);
       if (!t) return;
+      guide3Done("edit");
       editingTrackId = id;
       editTitleInput.value = t.title;
       editArtistInput.value = t.artist;
@@ -2922,19 +3745,75 @@
       orgEditModal.classList.add("open");
     }
 
-    const folderOpen = { fav: false, col: false };
-    let lastAddedId = null;
+    function bindSidebarDrop(el, onDrop) {
+      el.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        el.classList.add("drop-over");
+      });
+      el.addEventListener("dragleave", () => el.classList.remove("drop-over"));
+      el.addEventListener("drop", (e) => {
+        e.preventDefault();
+        el.classList.remove("drop-over");
+        const id = draggingTrackId ?? Number(e.dataTransfer.getData("text/plain"));
+        const track = orgTracks.find((x) => x.id === id);
+        if (!track) return;
+        lastAddedId = track.id;
+        onDrop(track);
+        guide3Done("drag");
+      });
+    }
 
     function renderOrgFolders() {
-      ["fav", "col"].forEach((key) => {
-        const items = orgTracks.filter((t) => t[key]);
-        document.getElementById(`cnt-${key}`).textContent = String(items.length);
-        document.getElementById(`arrow-${key}`).textContent = folderOpen[key] ? "▾" : "▸";
-        const box = document.getElementById(`children-${key}`);
-        box.classList.toggle("open", folderOpen[key]);
-        box.innerHTML = items.map((t) => `
-          <div class="folder-child-item ${t.id === lastAddedId ? "just-added" : ""}">♪ ${t.title}</div>
-        `).join("");
+      // 我喜欢的
+      const favItems = orgTracks.filter((t) => t.fav);
+      document.getElementById("cnt-fav").textContent = String(favItems.length);
+      document.getElementById("arrow-fav").textContent = favOpen ? "▾" : "▸";
+      const favBox = document.getElementById("children-fav");
+      favBox.classList.toggle("open", favOpen);
+      favBox.innerHTML = favItems.map((t) => `
+        <div class="folder-child-item ${t.id === lastAddedId ? "just-added" : ""}">♪ ${t.title}</div>
+      `).join("");
+
+      // 收藏集列表
+      orgColList.innerHTML = orgCollections.map((c) => {
+        const items = orgTracks.filter((t) => c.trackIds.includes(t.id));
+        return `
+          <div class="mini-nav-item" data-col-id="${c.id}" style="cursor:pointer;">
+            <span><span>${c.open ? "▾" : "▸"}</span> 📁 ${c.name}</span><span>${items.length}</span>
+          </div>
+          <div class="folder-children ${c.open ? "open" : ""}">
+            ${items.map((t) => `<div class="folder-child-item ${t.id === lastAddedId ? "just-added" : ""}">♪ ${t.title}</div>`).join("")}
+          </div>
+        `;
+      }).join("");
+
+      orgColList.querySelectorAll("[data-col-id]").forEach((el) => {
+        const col = orgCollections.find((c) => c.id === el.dataset.colId);
+        if (!col) return;
+        el.addEventListener("click", () => {
+          col.open = !col.open;
+          renderOrgFolders();
+        });
+        bindSidebarDrop(el, (track) => {
+          if (!col.trackIds.includes(track.id)) col.trackIds.push(track.id);
+          col.open = true;
+          showOrgToast(currentLang === "en" ? `Added to "${col.name}"` : `已归入「${col.name}」`);
+          renderOrgFolders();
+        });
+      });
+
+      // 标签列表
+      orgTagList.innerHTML = orgTags.map((tg) => `
+        <div class="mini-nav-item" data-tag-name="${tg}" style="cursor:pointer;"><span>🏷 ${tg}</span></div>
+      `).join("");
+
+      orgTagList.querySelectorAll("[data-tag-name]").forEach((el) => {
+        const tg = el.dataset.tagName;
+        bindSidebarDrop(el, (track) => {
+          if (!track.tags.includes(tg)) track.tags.push(tg);
+          showOrgToast(currentLang === "en" ? `Tagged #${tg}` : `已打上 #${tg}`);
+          renderOrgTracks();
+        });
       });
     }
 
@@ -2942,14 +3821,17 @@
       renderOrgFolders();
       orgTrackList.innerHTML = orgTracks.map((t) => `
         <div class="drag-track" draggable="true" data-id="${t.id}">
+          <div class="drag-thumb" style="background:${t.art};"></div>
           <div style="min-width:0;">
-            <div style="font-weight:600; font-size:12px;">
+            <div style="font-weight:600; font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
               ${t.title}
-              ${t.tags.map((tg) => `<span class="mini-tag-pill">#${tg}</span>`).join("")}
+              ${t.tags.map((tg) => `<span class="mini-tag-pill">${tg}</span>`).join("")}
             </div>
-            <div style="font-size:11px; color:var(--m-muted);">${t.artist}</div>
+            <div style="font-size:10px; color:var(--m-muted);">${t.artist}</div>
           </div>
-          <button class="pg-chip" type="button" data-edit="${t.id}" style="padding:2px 8px; font-size:11px;">编辑</button>
+          ${t.fav ? '<span class="drag-fav-heart" title="我喜欢的">♥</span>' : '<span style="width:13px;"></span>'}
+          <span class="mini-fmt-badge">${t.fmt || "FLAC"}</span>
+          <span style="font-size:10.5px; color:var(--m-muted);">${t.dur || "3:20"}</span>
         </div>
       `).join("");
 
@@ -2965,59 +3847,39 @@
           draggingTrackId = null;
         });
         el.addEventListener("contextmenu", (e) => {
-          e.preventDefault();
-          openEditModal(id);
+          const track = orgTracks.find((x) => x.id === id);
+          if (!track) return;
+          const isEn = currentLang === "en";
+          showOrgCtxMenu(e, [
+            { label: isEn ? "✎ Edit..." : "✎ 编辑...", action: () => openEditModal(id) },
+            {
+              label: track.fav ? (isEn ? "♡ Remove from Favorites" : "♡ 取消喜欢") : (isEn ? "♥ Add to Favorites" : "♥ 加入我喜欢的"),
+              action: () => {
+                track.fav = !track.fav;
+                renderOrgTracks();
+                showOrgToast(track.fav ? (isEn ? "Added to Favorites" : "已加入「我喜欢的」") : (isEn ? "Removed from Favorites" : "已取消喜欢"));
+              },
+            },
+          ]);
         });
-      });
-
-      orgTrackList.querySelectorAll("[data-edit]").forEach((btn) => {
-        btn.addEventListener("click", () => openEditModal(Number(btn.dataset.edit)));
       });
       guide3Done.sync();
     }
 
-    document.querySelectorAll("#orgSidebar [data-toggle]").forEach((item) => {
-      item.addEventListener("click", () => {
-        const key = item.dataset.toggle;
-        folderOpen[key] = !folderOpen[key];
+    // 绑定「我喜欢的」点击展开 & 拖拽放红心
+    const favItemEl = document.querySelector('#orgSidebar [data-drop="fav"]');
+    if (favItemEl) {
+      favItemEl.addEventListener("click", () => {
+        favOpen = !favOpen;
         renderOrgFolders();
       });
-    });
-
-    document.querySelectorAll("#orgSidebar [data-drop]").forEach((target) => {
-      target.addEventListener("dragover", (e) => {
-        e.preventDefault();
-        target.classList.add("drop-over");
+      bindSidebarDrop(favItemEl, (track) => {
+        track.fav = true;
+        favOpen = true;
+        showOrgToast(currentLang === "en" ? "Added to Favorites" : "已加入「我喜欢的」");
+        renderOrgTracks();
       });
-      target.addEventListener("dragleave", () => target.classList.remove("drop-over"));
-      target.addEventListener("drop", (e) => {
-        e.preventDefault();
-        target.classList.remove("drop-over");
-        const id = draggingTrackId ?? Number(e.dataTransfer.getData("text/plain"));
-        const track = orgTracks.find((x) => x.id === id);
-        if (!track) return;
-
-        const action = target.dataset.drop;
-        lastAddedId = track.id;
-        if (action === "fav") {
-          track.fav = true;
-          folderOpen.fav = true;
-          showOrgToast(`已加入「我喜欢的」`);
-          renderOrgFolders();
-        } else if (action === "col") {
-          track.col = true;
-          folderOpen.col = true;
-          showOrgToast(`已归入「深夜循环」`);
-          renderOrgFolders();
-        } else if (action.startsWith("tag:")) {
-          const tagName = action.slice(4);
-          if (!track.tags.includes(tagName)) track.tags.push(tagName);
-          showOrgToast(`已打上 #${tagName}`);
-          renderOrgTracks();
-        }
-        guide3Done("drag");
-      });
-    });
+    }
 
     document.getElementById("editCancelBtn").addEventListener("click", () => orgEditModal.classList.remove("open"));
     document.getElementById("editSaveBtn").addEventListener("click", () => {
@@ -3360,7 +4222,7 @@
         navManual: "使用手册",
         navDownload: "下载",
         navFaq: "常见问题",
-        heroTitle: '听有所见<br /><span class="title-highlight">藏有所归</span>',
+        heroTitle: '听有所见&ensp;藏有所归',
         ctaGet: "获取 Kapok",
         ctaExplore: "看看有什么",
         heroFootnote: "免费 · 开源 · 无广告 · AGPL-3.0",
@@ -3368,14 +4230,15 @@
         tabTransparent: "透明窗口 & 自定义背景",
         f1Num: "01 / 外观",
         f1Title: "外观自定义",
-        f1Desc: "无边框窗口，支持浅色 / 深色切换和 6 套主题色。可以换背景图、调窗口透明度，也支持自定义 <code>custom.css</code>。",
+        f1Desc: "无边框窗口，支持浅色 / 深色切换和 6 套主题色<br />可换背景图、调窗口透明度，支持自定义主题",
         f2Num: "02 / 播放",
-        f2Title: "画廊与大图播放",
-        f2Desc: "支持画廊和列表两种视图。点左下角封面进入大图播放页，滚轮或方向键就能切歌，支持同步歌词。",
+        f2Title: "画廊与播放详情",
+        f2Desc: "播放列表支持画廊与列表两种视图切换<br />点击正在播放的歌曲即可进入详情页，支持滚轮切歌和侧栏拉伸",
         f3Num: "03 / 整理",
         f3Title: "收藏集与标签",
-        f3Desc: "支持多层嵌套收藏集（可自定义封面）和标签分类。把歌曲拖到左侧栏即可归类，右键可直接编辑元数据、封面和内嵌歌词。",
+        f3Desc: "支持多层嵌套收藏集（可自定义封面）与标签分类<br />支持拖拽归类<br />右键可编辑元数据、封面与内嵌歌词",
         tryBtn: "试一试 →",
+        tryBtnLeft: "← 试一试",
         backBtn: "← 返回演示图",
         dlTitle: "选择系统版本",
         dlSub: "选择你的电脑系统下载对应安装包。",
@@ -3387,6 +4250,7 @@
         dlAppImage: "下载 .AppImage",
         installGuideBtn: "安装说明",
         faqTitle: "常见问题",
+        faqGuideLink: "不清楚？看看使用手册 →",
         q1: "Windows 首次打开提示“Windows 已保护你的电脑”怎么办？",
         a1: "因为 Kapok 是个人免费开源软件，没有购买商业代码签名证书，Windows Defender 首次运行时可能会弹出提示。点击弹窗中的 <strong>「更多信息」→「仍要运行」</strong> 即可正常打开。",
         q2: "怎么把电脑里的音乐导入 Kapok？",
@@ -3394,11 +4258,11 @@
         q3: "如何用「收藏集」和「标签」整理大量本地音乐？",
         a3: "点击左侧栏「收藏集」或「标签」右侧的 <strong>+</strong> 即可新建分类（收藏集支持多层嵌套，右键收藏集还可以自定义封面）。把任意歌曲直接拖拽到左侧的收藏集、标签或「我喜欢的」上即可完成归类，每首歌最多支持添加 5 个标签。",
         q4: "右键歌曲能做什么？「编辑...」里都支持改什么？",
-        a4: "右键任意歌曲是 Kapok 最全的曲库管理入口：点击 <strong>「编辑...」</strong> 可以完整编辑音频文件的元数据（歌名、歌手、专辑歌手、专辑、作曲家、年份、流派、音轨号/总音轨、碟号/总碟数、注释），并支持直接<strong>更换或移除内嵌封面</strong>、<strong>导入或移除内嵌歌词</strong>。此外，右键菜单还支持<strong>自定义标签</strong>、<strong>查看音频频谱</strong>（方便鉴别真假无损）、移动到文件夹以及在文件管理器中定位。",
+        a4: "右键任意歌曲是 Kapok 最全的曲库管理入口：点击 <strong>「编辑...」</strong> 可以完整编辑音频文件的元数据，并支持<strong>更换或移除内嵌封面</strong>、<strong>导入或移除内嵌歌词</strong>。",
         q5: "文件夹里新增了歌曲，需要手动重新导入吗？",
         a5: "不需要。Kapok 会自动监听你添加过的本地音乐目录，往文件夹里放入新歌后曲库会自动同步更新；你也可以随时在 <strong>设置 → 曲库 → 曲库来源</strong> 中管理监听目录。",
         q6: "移除曲库来源会删除我硬盘里的歌曲吗？",
-        a6: "不会。移除曲库来源或删除收藏集，只会影响播放器里的列表，绝不会删除或移动你硬盘里的原始音频文件。",
+        a6: "不会。移除曲库来源、播放列表或收藏集只会影响软件里的列表，不会删除硬盘上的文件；只有右键单曲并选择「删除本地文件...」（二次确认后）才会删除硬盘上的该音频文件。",
         q7: "如何导入歌词？",
         a7: "点击左下角封面进入大图播放页后，在右侧歌词区域点击鼠标右键，即可手动导入 <code>.lrc</code> 或 <code>.txt</code> 歌词文件。",
         footerLicense: "Kapok · 开源协议 AGPL-3.0",
@@ -3423,7 +4287,7 @@
         navManual: "Guide",
         navDownload: "Download",
         navFaq: "FAQ",
-        heroTitle: 'See What You Hear<br /><span class="title-highlight">Keep What You Love</span>',
+        heroTitle: 'See What You Hear<br />Keep What You Love',
         ctaGet: "Get Kapok",
         ctaExplore: "See what's inside",
         heroFootnote: "Free · Open Source · Ad-Free · AGPL-3.0",
@@ -3431,14 +4295,15 @@
         tabTransparent: "Transparent & Custom BG",
         f1Num: "01 / APPEARANCE",
         f1Title: "Custom Appearance",
-        f1Desc: "Frameless window with smooth Light / Dark cross-fade, 6 accent palettes, custom background image, adjustable opacity, and <code>custom.css</code>.",
+        f1Desc: "Frameless window with smooth Light / Dark mode and 6 accent palettes<br />Custom background image, adjustable opacity, and custom themes",
         f2Num: "02 / PLAYBACK",
-        f2Title: "Gallery & Large-Cover View",
-        f2Desc: "Switch between Gallery and List views. Click any cover to open the large-cover Now Playing view with horizontal slides and synced lyrics.",
+        f2Title: "Gallery & Now Playing",
+        f2Desc: "Switch playlists between Gallery and List views<br />Click the playing track to open Now Playing, with scroll-wheel track switching and resizable sidebar",
         f3Num: "03 / ORGANIZE",
         f3Title: "Collections & Tags",
-        f3Desc: "Organize local music with nested collections (custom covers) and tags. Drag tracks to the sidebar to sort, or right-click to edit tags, covers & lyrics.",
+        f3Desc: "Nested collections (with custom covers) and flexible tag filtering<br />Drag and drop tracks to organize<br />Right-click to edit metadata, covers & embedded lyrics",
         tryBtn: "Try it →",
+        tryBtnLeft: "← Try it",
         backBtn: "← Back to preview",
         dlTitle: "Choose Your Platform",
         dlSub: "Select your operating system to download the latest release.",
@@ -3450,6 +4315,7 @@
         dlAppImage: "Download .AppImage",
         installGuideBtn: "Install Guide",
         faqTitle: "FAQ",
+        faqGuideLink: "Still unsure? Read the User Guide →",
         q1: "Windows shows \"Windows protected your PC\" on first launch?",
         a1: "Because Kapok is a free personal open-source project without a paid commercial code-signing certificate, Windows SmartScreen may warn on first run. Click <strong>More info → Run anyway</strong> to launch.",
         q2: "How do I import my local music into Kapok?",
@@ -3457,11 +4323,11 @@
         q3: "How do Collections and Tags work?",
         a3: "Click <strong>+</strong> next to Collections or Tags in the sidebar to create them (collections support nesting and custom covers via right-click). Drag any track onto a collection, tag, or Favorites to organize (up to 5 tags per track).",
         q4: "What can I do from the right-click menu & \"Edit...\"?",
-        a4: "Right-clicking any track opens Kapok's full library toolkit: <strong>Edit...</strong> lets you edit metadata (title, artist, album artist, album, composer, year, genre, track/disc numbers, comments), <strong>replace/remove embedded covers</strong>, and <strong>embed/remove lyrics</strong>. The menu also includes custom tags, <strong>audio spectrogram</strong>, move to folder, and reveal in file manager.",
+        a4: "Right-clicking any track opens Kapok's full library toolkit: click <strong>Edit...</strong> to edit audio metadata, <strong>replace or remove embedded covers</strong>, and <strong>import or remove embedded lyrics</strong>.",
         q5: "Do I need to re-import when adding new songs to a folder?",
         a5: "No. Kapok automatically watches your added music folders and syncs new tracks in real time. Manage sources anytime under <strong>Settings → Library → Library Sources</strong>.",
         q6: "Will removing a library source delete files on my disk?",
-        a6: "Never. Removing a source folder or collection only updates Kapok's library view and never deletes or moves your original audio files.",
+        a6: "No. Removing a library source, playlist item, or collection never deletes files on disk. Only right-clicking a single track and confirming \"Delete File from Disk...\" deletes that audio file from your disk.",
         q7: "How do I import lyrics?",
         a7: "Open the large-cover Now Playing view, then right-click the lyrics panel to import local <code>.lrc</code> or <code>.txt</code> files.",
         footerLicense: "Kapok · Licensed under AGPL-3.0",
@@ -3504,7 +4370,75 @@
       document.querySelectorAll(".try-btn").forEach((btn) => {
         const slot = document.getElementById(btn.dataset.try);
         const active = slot && slot.classList.contains("interactive");
-        btn.textContent = active ? dict.backBtn : dict.tryBtn;
+        btn.textContent = getTryBtnLabel(btn, active, dict);
+      });
+
+      // 同步切换中 / 英文界面演示图与播放详情歌词
+      const featImg1 = document.getElementById("featImg1");
+      const featImg3 = document.getElementById("featImg3");
+      if (featImg1) featImg1.src = lang === "en" ? "./assets/appearance-en.webp" : "./assets/appearance-zh.webp";
+      if (featImg3) featImg3.src = lang === "en" ? "./assets/demo-drag-en.webp" : "./assets/demo-drag.webp";
+      const npClose = document.getElementById("npCloseBtn");
+      if (npClose) npClose.textContent = lang === "en" ? "⌄ Close" : "⌄ 收起";
+      if (typeof demoTracks !== "undefined" && demoTracks[npIndex]) {
+        const lines = lang === "en" ? demoTracks[npIndex].lyricsEn : demoTracks[npIndex].lyrics;
+        if (npL1) npL1.textContent = lines[0];
+        if (npL2) npL2.textContent = lines[1];
+        if (npL3) npL3.textContent = lines[2];
+      }
+
+      // 同步所有交互沙盒（01/02/03）内的界面文案与引导气泡
+      const PG_DICT = {
+        "我喜欢的": "Favorites",
+        "全部歌曲": "All Tracks",
+        "2 首": "2 tracks",
+        "18 首": "18 tracks",
+        "收藏集": "Collections",
+        "标签 (4)": "Tags (4)",
+        "标签": "Tags",
+        "播放列表 1 ×": "Playlist 1 ×",
+        "播放列表 2": "Playlist 2",
+        "外观": "Appearance",
+        "🌙 深色模式": "🌙 Dark Mode",
+        "🎨 主题色": "🎨 Accent Color",
+        "🖼 背景图片": "🖼 Background Image",
+        "选择本地图片...": "Choose Image...",
+        "清除": "Clear",
+        "背景透明度": "Opacity",
+        "无背景": "None",
+        "编辑歌曲标签": "Edit Track Metadata",
+        "更换封面...": "Change Cover...",
+        "歌名": "Title",
+        "歌手": "Artist",
+        "专辑": "Album",
+        "年份": "Year",
+        "流派": "Genre",
+        "内嵌歌词：": "Embedded Lyrics: ",
+        "已内嵌": "Embedded",
+        "取消": "Cancel",
+        "保存": "Save",
+        "♥ 我喜欢的": "♥ Favorites",
+      };
+      document.querySelectorAll(".playground").forEach((pg) => {
+        const walker = document.createTreeWalker(pg, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) {
+          const raw = node.nodeValue;
+          const trimmed = raw.trim();
+          if (!trimmed) continue;
+          if (node._pgZh === undefined && PG_DICT[trimmed]) {
+            node._pgZh = trimmed;
+          }
+          if (node._pgZh) {
+            const target = lang === "en" ? PG_DICT[node._pgZh] : node._pgZh;
+            node.nodeValue = raw.replace(trimmed, target);
+          }
+        }
+      });
+      document.querySelectorAll(".playground [data-hint]").forEach((el) => {
+        if (!el._hintZh) el._hintZh = el.getAttribute("data-hint");
+        const enText = el._hintEn || (el._hintZh.includes("拖") ? "Drag to sidebar ↙" : "Click here ↓");
+        el.setAttribute("data-hint", lang === "en" ? enText : el._hintZh);
       });
 
       // 同步更新安装说明字典
@@ -3525,6 +4459,102 @@
     });
 
     applyLang(currentLang);
+
+    // ===== 首屏 12 张歌曲卡片从页面两侧按顺序飞入 Kapok 窗口归位 =====
+    (function initHeroGatherAnimation() {
+      const frame = document.getElementById("previewFrame");
+      const layer = document.getElementById("heroCardsLayer");
+      if (!frame || !layer) return;
+
+      const cols = 6;
+      const rows = 2;
+      // 精确对齐画廊 6 列外边距与列间距，保证每张卡片左右黑边完全对称等宽
+      const marginX = 2.0;
+      const gapX = 2.8;
+      const cardW = (100 - marginX * 2 - gapX * (cols - 1)) / cols;
+      const padSide = 0.55;
+      const rowBounds = [
+        { top: 7.6, bottom: 39.8 },
+        { top: 41.8, bottom: 75.8 },
+      ];
+
+      // 左右各 6 个蜂窝状独立坑位（2列×3行交错），既完全不重叠扎堆，又 100% 留在可见画面内
+      const scatterPlan = [
+        // 12 个索引交错分配到左右各 6 个独立坑位（保留交叉飞入感）
+        { side: -1, colTier: 1, vFrac: 0.05, rot: -10 }, // 左-外-上
+        { side:  1, colTier: 0, vFrac: 0.14, rot:   9 }, // 右-内-上（交叉）
+        { side: -1, colTier: 0, vFrac: 0.18, rot:   8 }, // 左-内-上
+        { side: -1, colTier: 1, vFrac: 0.48, rot: -11 }, // 左-外-中（交叉）
+        { side:  1, colTier: 1, vFrac: 0.05, rot:  12 }, // 右-外-上
+        { side: -1, colTier: 0, vFrac: 0.62, rot:  -8 }, // 左-内-中（交叉）
+        { side:  1, colTier: 0, vFrac: 0.58, rot:  -9 }, // 右-内-中（交叉）
+        { side: -1, colTier: 1, vFrac: 0.92, rot:  10 }, // 左-外-下
+        { side:  1, colTier: 1, vFrac: 0.48, rot:  11 }, // 右-外-中（交叉）
+        { side:  1, colTier: 0, vFrac: 0.96, rot: -10 }, // 右-内-下
+        { side: -1, colTier: 0, vFrac: 0.98, rot:   9 }, // 左-内-下（交叉）
+        { side:  1, colTier: 1, vFrac: 0.90, rot:  10 }, // 右-外-下
+      ];
+
+      const rect = frame.getBoundingClientRect();
+      const frameW = rect.width || 860;
+      const frameH = rect.height || 510;
+      const sideSpace = Math.max(150, (window.innerWidth - frameW) / 2);
+      const innerOut = Math.max(78, sideSpace * 0.28);
+      const outerOut = Math.min(sideSpace - 100, Math.max(155, sideSpace * 0.66));
+      // 纵向安全区间四边往里收 40px，确保所有 12 张卡片 100% 完整落在画面内
+      const minY = -rect.top + 175;
+      const maxY = window.innerHeight - rect.top - 125;
+
+      const slices = [];
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const idx = r * cols + c;
+          const cardLeft = marginX + c * (cardW + gapX);
+          const left = cardLeft - padSide;
+          const right = 100 - (cardLeft + cardW + padSide);
+          const top = rowBounds[r].top;
+          const bottom = 100 - rowBounds[r].bottom;
+
+          const img = document.createElement("img");
+          img.src = "./assets/hero-gallery.webp";
+          img.alt = "";
+          img.className = "hero-card-slice";
+          img.style.clipPath = `inset(${top.toFixed(2)}% ${right.toFixed(2)}% ${bottom.toFixed(2)}% ${left.toFixed(2)}% round 8px)`;
+          img.style.webkitClipPath = img.style.clipPath;
+
+          const plan = scatterPlan[idx];
+          const cardCenterPx = ((cardLeft + cardW / 2) / 100) * frameW;
+          const cardCenterPy = (((top + rowBounds[r].bottom) / 2) / 100) * frameH;
+          const outDist = plan.colTier === 0 ? innerOut : outerOut;
+          const targetCenterPx = plan.side < 0 ? -outDist : (frameW + outDist);
+          const targetCenterPy = minY + plan.vFrac * (maxY - minY);
+          const dx = Math.round(targetCenterPx - cardCenterPx);
+          const dy = Math.round(targetCenterPy - cardCenterPy);
+
+          img.style.transform = `translate3d(${dx}px, ${dy}px, 0) rotate(${plan.rot}deg) scale(0.76)`;
+          img.style.opacity = "0.95";
+          layer.appendChild(img);
+          slices.push({ img, order: idx });
+        }
+      }
+
+      // 强制浏览器提交散落初始帧，确保 Chrome / Ego 100% 稳定触发过渡动画
+      void layer.offsetHeight;
+
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          slices.forEach(({ img, order }) => {
+            setTimeout(() => {
+              img.style.transform = "translate3d(0, 0, 0) rotate(0deg) scale(1)";
+              img.style.opacity = "1";
+            }, order * 90);
+          });
+          setTimeout(() => {
+            frame.classList.add("settled");
+          }, slices.length * 90 + 1300);
+        }, 1150);
+      });
+    })();
 
     // 自动拉取最新 GitHub Release 直链
     (async function fetchLatestRelease() {
@@ -3553,6 +4583,43 @@
       } catch (_) {
         // 请求失败或尚未发布 Release 时保持默认跳转 releases/latest
       }
+    })();
+
+    // 功能演示图点击放大灯箱
+    (function initImageLightbox() {
+      const lightbox = document.getElementById("imgLightbox");
+      const lightboxImg = document.getElementById("imgLightboxImg");
+      const closeBtn = document.getElementById("imgLightboxClose");
+      if (!lightbox || !lightboxImg) return;
+
+      function openLightbox(src, alt) {
+        lightboxImg.src = src;
+        lightboxImg.alt = alt || "";
+        lightbox.classList.add("open");
+        lightbox.setAttribute("aria-hidden", "false");
+      }
+
+      function closeLightbox() {
+        lightbox.classList.remove("open");
+        lightbox.setAttribute("aria-hidden", "true");
+      }
+
+      document.querySelectorAll(".feature-media img").forEach((img) => {
+        img.addEventListener("click", () => openLightbox(img.currentSrc || img.src, img.alt));
+      });
+
+      lightbox.addEventListener("click", closeLightbox);
+      if (closeBtn) {
+        closeBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          closeLightbox();
+        });
+      }
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && lightbox.classList.contains("open")) {
+          closeLightbox();
+        }
+      });
     })();
   </script>
 </body>

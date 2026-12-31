@@ -561,6 +561,14 @@ impl MpvPlayer {
         })
     }
 
+    /// Stops playback and releases the currently open media file handle.
+    pub fn stop(&self) -> Result<(), String> {
+        self.with_handle(|h| {
+            h.desired_paused.store(true, Ordering::SeqCst);
+            h.run_command(&["stop"])
+        })
+    }
+
     /// Seeks to an absolute timestamp in seconds (clamped to `>= 0.0`).
     pub fn seek(&self, position_sec: f64) -> Result<(), String> {
         self.with_handle(|h| {

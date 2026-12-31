@@ -505,6 +505,14 @@ export function Sidebar({ store, ctxMenuOpen, onContextMenu, onEditTrackTags }: 
         icon: <IconFolderOutline size={14} />,
         onClick: () => void backend.revealInFileManager(tr.path),
       });
+      items.push({
+        id: "delete-file",
+        label: t(lang, "menuDeleteFile"),
+        icon: <IconTrash size={14} />,
+        danger: true,
+        separatorBefore: true,
+        onClick: () => void store.deleteTrackFromDisk(tr.id),
+      });
     }
     if (trailingEntry) items.push(trailingEntry);
     onContextMenu(e.clientX, e.clientY, items);
