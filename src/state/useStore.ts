@@ -2038,8 +2038,6 @@ export function usePlayerStore() {
       const tr = latest.tracks[trackId];
       if (!tr) return;
       const lang = latest.settings.lang;
-      const msg = t(lang, "confirmDeleteFile").replace("{title}", tr.title);
-      if (!window.confirm(msg)) return;
 
       const isCurrent = latest.playback.currentTrackId === trackId;
       if (isTauri()) {

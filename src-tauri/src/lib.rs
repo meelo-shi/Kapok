@@ -663,6 +663,78 @@ async fn cache_collection_cover(
 
 const ICON_LIGHT_RGBA: &[u8] = include_bytes!("../icons/icon-light.rgba");
 
+#[cfg(target_os = "windows")]
+fn move_file_to_trash(path: &std::path::Path) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+
+    #[repr(C)]
+    struct ShFileOpStructW {
+        hwnd: isize,
+        w_func: u32,
+        p_from: *const u16,
+        p_to: *const u16,
+        f_flags: u16,
+        f_any_operations_aborted: i32,
+        h_name_mappings: isize,
+        lpsz_progress_title: *const u16,
+    }
+
+    #[link(name = "shell32")]
+    extern "system" {
+        fn SHFileOperationW(lp_file_op: *mut ShFileOpStructW) -> i32;
+    }
+
+    const FO_DELETE: u32 = 3;
+    const FOF_SILENT: u16 = 0x0004;
+    const FOF_NOCONFIRMATION: u16 = 0x0010;
+    const FOF_ALLOWUNDO: u16 = 0x0040;
+    const FOF_NOERRORUI: u16 = 0x0400;
+
+    let wide: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain([0u16, 0u16])
+        .collect();
+    let mut op = ShFileOpStructW {
+        hwnd: 0,
+        w_func: FO_DELETE,
+        p_from: wide.as_ptr(),
+        p_to: std::ptr::null(),
+        f_flags: FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO | FOF_NOERRORUI,
+        f_any_operations_aborted: 0,
+        h_name_mappings: 0,
+        lpsz_progress_title: std::ptr::null(),
+    };
+    let rc = unsafe { SHFileOperationW(&mut op) };
+    if rc == 0 && op.f_any_operations_aborted == 0 {
+        Ok(())
+    } else {
+        Err(format!("SHFileOperationW failed with code {rc}"))
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn move_file_to_trash(path: &std::path::Path) -> Result<(), String> {
+    if let Ok(status) = std::process::Command::new("gio")
+        .arg("trash")
+        .arg(path)
+        .status()
+    {
+        if status.success() {
+            return Ok(());
+        }
+    }
+    if let Ok(status) = std::process::Command::new("trash-put")
+        .arg(path)
+        .status()
+    {
+        if status.success() {
+            return Ok(());
+        }
+    }
+    std::fs::remove_file(path).map_err(|e| format!("Failed to delete file: {e}"))
+}
+
 #[tauri::command]
 async fn delete_track_file(
     state: State<'_, AppState>,
@@ -682,7 +754,7 @@ async fn delete_track_file(
         }
         let mut last_err = None;
         for attempt in 0..5 {
-            match std::fs::remove_file(p) {
+            match move_file_to_trash(p) {
                 Ok(()) => return Ok(()),
                 Err(e) => {
                     last_err = Some(e);
@@ -692,12 +764,7 @@ async fn delete_track_file(
                 }
             }
         }
-        Err(format!(
-            "Failed to delete file: {}",
-            last_err
-                .map(|e| e.to_string())
-                .unwrap_or_else(|| "unknown error".into())
-        ))
+        Err(last_err.unwrap_or_else(|| "Failed to move file to trash".into()))
     })
     .await
     .map_err(|e| format!("delete_track_file join error: {e}"))?
