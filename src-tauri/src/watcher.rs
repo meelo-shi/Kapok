@@ -497,7 +497,7 @@ mod imp {
                         }
 
                         let fp = compute_fingerprint(&paths);
-                        if Some(fp) != last_fp {
+                        if last_fp.as_ref() != Some(&fp) {
                             last_fp = Some(fp);
                             pending = true;
                         } else if pending {
