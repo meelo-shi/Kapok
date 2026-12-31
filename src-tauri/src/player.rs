@@ -369,7 +369,7 @@ fn ensure_c_numeric_locale() -> bool {
     // `LC_NUMERIC` is 1 on glibc, musl, macOS and the BSDs.
     const LC_NUMERIC: c_int = 1;
     // SAFETY: `"C"` is a NUL-terminated static string; setlocale does not retain the pointer.
-    let previous = unsafe { setlocale(LC_NUMERIC, b"C\0".as_ptr().cast()) };
+    let previous = unsafe { setlocale(LC_NUMERIC, c"C".as_ptr()) };
     !previous.is_null()
 }
 
