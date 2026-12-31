@@ -690,8 +690,16 @@ fn move_file_to_trash(path: &std::path::Path) -> Result<(), String> {
     const FOF_ALLOWUNDO: u16 = 0x0040;
     const FOF_NOERRORUI: u16 = 0x0400;
 
-    let wide: Vec<u16> = path
-        .as_os_str()
+    // SHFileOperationW requires an absolute path with backslashes and rejects `\\?\` prefixes.
+    let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let raw = resolved.to_string_lossy();
+    let stripped = raw.strip_prefix(r"\\?\").unwrap_or(&raw);
+    if stripped.contains('*') || stripped.contains('?') {
+        return Err("Refusing to delete path containing wildcard characters".into());
+    }
+    let normalized = stripped.replace('/', "\\");
+
+    let wide: Vec<u16> = std::ffi::OsStr::new(&normalized)
         .encode_wide()
         .chain([0u16, 0u16])
         .collect();
@@ -732,7 +740,7 @@ fn move_file_to_trash(path: &std::path::Path) -> Result<(), String> {
             return Ok(());
         }
     }
-    std::fs::remove_file(path).map_err(|e| format!("Failed to delete file: {e}"))
+    Err("System trash utility (gio or trash-put) is unavailable".into())
 }
 
 #[tauri::command]
@@ -741,10 +749,11 @@ async fn delete_track_file(
     path: String,
     stop_playback: bool,
 ) -> Result<(), String> {
-    if stop_playback {
-        let _ = state.player.stop();
-    }
+    let player = Arc::clone(&state.player);
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        if stop_playback {
+            let _ = player.stop();
+        }
         let p = std::path::Path::new(&path);
         if !p.exists() {
             return Ok(());

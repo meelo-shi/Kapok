@@ -1,6 +1,6 @@
 [package]
 name = "kapok"
-version = "1.0.0"
+version = "1.1.0"
 description = "Kapok — Standalone minimalist desktop music player"
 authors = ["meelo-shi"]
 license = "AGPL-3.0-or-later"

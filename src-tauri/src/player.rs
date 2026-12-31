@@ -462,16 +462,16 @@ impl MpvPlayer {
                             }
                         }
                         MPV_EVENT_END_FILE => {
+                            let was_loaded = file_loaded;
+                            file_loaded = false;
                             let reason = if !ev.data.is_null() {
                                 unsafe { &*(ev.data as *const MpvEventEndFile) }
                             } else {
                                 continue;
                             };
-                            if reason.reason == MPV_END_FILE_REASON_EOF && file_loaded {
-                                file_loaded = false;
+                            if reason.reason == MPV_END_FILE_REASON_EOF && was_loaded {
                                 let _ = app.emit("player://ended", EndedPayload { reason: "eof".into() });
                             } else if reason.reason == MPV_END_FILE_REASON_ERROR {
-                                file_loaded = false;
                                 let msg = api_clone.err_text(reason.error);
                                 let _ = app.emit("player://error", ErrorPayload { message: msg });
                             }

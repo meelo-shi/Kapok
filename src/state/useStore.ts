@@ -2042,21 +2042,22 @@ export function usePlayerStore() {
       const isCurrent = latest.playback.currentTrackId === trackId;
       if (isTauri()) {
         const res = await backend.deleteTrackFile(tr.path, isCurrent);
-        if (res === null) {
-          showToast(lang === "zh" ? "删除文件失败" : "Failed to delete file");
+        if (!res.ok) {
+          showToast(res.error ?? (lang === "zh" ? "删除文件失败" : "Failed to delete file"), "error");
           return;
         }
       }
 
+      const cur = stateRef.current;
       const pruneFolders = (list: FolderGroup[]): FolderGroup[] =>
         list.map((f) => ({
           ...f,
           trackIds: f.trackIds.filter((id) => id !== trackId),
           ...(f.subfolders ? { subfolders: pruneFolders(f.subfolders) } : {}),
         }));
-      const nextFolders = pruneFolders(latest.folders);
-      const nextSingles = latest.singleTrackIds.filter((id) => id !== trackId);
-      const nextPlaylists = latest.playlists.map((pl) => ({
+      const nextFolders = pruneFolders(cur.folders);
+      const nextSingles = cur.singleTrackIds.filter((id) => id !== trackId);
+      const nextPlaylists = cur.playlists.map((pl) => ({
         ...pl,
         trackIds: pl.trackIds.filter((id) => id !== trackId),
       }));
@@ -2066,43 +2067,85 @@ export function usePlayerStore() {
           trackIds: col.trackIds.filter((id) => id !== trackId),
           ...(col.children ? { children: pruneCols(col.children) } : {}),
         }));
+      const nextCollections = pruneCols(cur.collections);
+      const nextFavs = cur.favoriteTrackIds.filter((id) => id !== trackId);
+      const nextTrackTags =
+        trackId in cur.trackTags
+          ? (() => {
+              const copy = { ...cur.trackTags };
+              delete copy[trackId];
+              return copy;
+            })()
+          : cur.trackTags;
+      const nextCustomLyrics =
+        trackId in cur.customLyrics
+          ? (() => {
+              const copy = { ...cur.customLyrics };
+              delete copy[trackId];
+              return copy;
+            })()
+          : cur.customLyrics;
+      const nextTracks =
+        trackId in cur.tracks
+          ? (() => {
+              const copy = { ...cur.tracks };
+              delete copy[trackId];
+              return copy;
+            })()
+          : cur.tracks;
 
-      stateRef.current.folders = nextFolders;
-      stateRef.current.singleTrackIds = nextSingles;
-      stateRef.current.playlists = nextPlaylists;
-      setFolders(nextFolders);
-      setSingleTrackIds(nextSingles);
-      setPlaylists(nextPlaylists);
-      setCollections((prev) => pruneCols(prev));
-      setFavoriteTrackIds((prev) => prev.filter((id) => id !== trackId));
-      setTrackTags((prev) => {
-        if (!(trackId in prev)) return prev;
-        const copy = { ...prev };
-        delete copy[trackId];
-        return copy;
-      });
-      setCustomLyrics((prev) => {
-        if (!(trackId in prev)) return prev;
-        const copy = { ...prev };
-        delete copy[trackId];
-        return copy;
-      });
-      setTracks((prev) => {
-        if (!(trackId in prev)) return prev;
-        const copy = { ...prev };
-        delete copy[trackId];
-        return copy;
-      });
+      let nextPlayback = cur.playback;
       if (isCurrent) {
-        setPlayback((p) => ({
-          ...p,
+        if (delayedPlayTimerRef.current !== null) {
+          window.clearTimeout(delayedPlayTimerRef.current);
+          delayedPlayTimerRef.current = null;
+        }
+        pendingResumeTrackIdRef.current = null;
+        shuffleSessionRef.current = null;
+        nextPlayback = {
+          ...cur.playback,
           currentTrackId: null,
           currentPlaylistIndex: null,
           isPlaying: false,
           positionSec: 0,
           durationSec: 0,
           waveformPeaks: null,
-        }));
+        };
+      } else if (cur.playback.currentPlaylistId && cur.playback.currentPlaylistIndex !== null) {
+        const oldPl = cur.playlists.find((p) => p.id === cur.playback.currentPlaylistId);
+        if (oldPl) {
+          const oldIdx = cur.playback.currentPlaylistIndex;
+          let removedBefore = 0;
+          for (let i = 0; i < Math.min(oldIdx, oldPl.trackIds.length); i += 1) {
+            if (oldPl.trackIds[i] === trackId) removedBefore += 1;
+          }
+          if (removedBefore > 0) {
+            shuffleSessionRef.current = null;
+            nextPlayback = { ...cur.playback, currentPlaylistIndex: oldIdx - removedBefore };
+          }
+        }
+      }
+
+      stateRef.current.folders = nextFolders;
+      stateRef.current.singleTrackIds = nextSingles;
+      stateRef.current.playlists = nextPlaylists;
+      stateRef.current.collections = nextCollections;
+      stateRef.current.favoriteTrackIds = nextFavs;
+      stateRef.current.trackTags = nextTrackTags;
+      stateRef.current.customLyrics = nextCustomLyrics;
+      stateRef.current.tracks = nextTracks;
+      stateRef.current.playback = nextPlayback;
+
+      setFolders(nextFolders);
+      setSingleTrackIds(nextSingles);
+      setPlaylists(nextPlaylists);
+      setCollections(nextCollections);
+      setFavoriteTrackIds(nextFavs);
+      setTrackTags(nextTrackTags);
+      setCustomLyrics(nextCustomLyrics);
+      setTracks(nextTracks);
+      if (nextPlayback !== cur.playback) {
+        setPlayback(nextPlayback);
       }
       showToast(t(lang, "toastFileDeleted"));
     },
@@ -2124,6 +2167,7 @@ export function usePlayerStore() {
           matched.push(tr.id);
         }
       }
+      if (matched.length === 0) continue;
       created.push({
         id: makeId("col"),
         name,

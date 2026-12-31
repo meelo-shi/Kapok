@@ -26,11 +26,11 @@
 
 | Gallery View | Custom Background |
 | :---: | :---: |
-| <img src="docs/assets/gallery-view-en.png" alt="Gallery View" width="440" /> | <img src="docs/assets/custom-bg-en.png" alt="Custom Background" width="440" /> |
+| <img src="docs/assets/gallery-view-en.webp" alt="Gallery View" width="440" /> | <img src="docs/assets/custom-bg-en.webp" alt="Custom Background" width="440" /> |
 
 | Drag &amp; Drop | Now Playing |
 | :---: | :---: |
-| <img src="docs/assets/demo-drag-en.png" alt="Drag and Drop" width="440" /> | <img src="docs/assets/demo-now-playing.png" alt="Now Playing" width="440" /> |
+| <img src="docs/assets/demo-drag-en.webp" alt="Drag and Drop" width="440" /> | <img src="docs/assets/demo-now-playing.webp" alt="Now Playing" width="440" /> |
 
 ## Features
 

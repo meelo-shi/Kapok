@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>使用手册 — Kapok</title>
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <style>
     :root {
       --bg: #f7f7f9;
@@ -15,7 +18,8 @@
       --border: rgba(24, 26, 31, 0.08);
       --accent: #e58325;
       --accent-soft: rgba(229, 131, 37, 0.12);
-      --shadow-sm: 0 2px 10px rgba(15, 18, 25, 0.05);
+      --shadow-sm: 0 2px 12px rgba(15, 18, 25, 0.05);
+      --shadow-md: 0 12px 32px rgba(15, 18, 25, 0.09);
       --radius: 16px;
     }
 
@@ -28,13 +32,14 @@
       --border: rgba(255, 255, 255, 0.08);
       --accent: #f09336;
       --accent-soft: rgba(240, 147, 54, 0.15);
-      --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.25);
+      --shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.25);
+      --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.42);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-family: "Plus Jakarta Sans", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
       background: var(--bg);
       color: var(--text);
       line-height: 1.65;
@@ -43,7 +48,7 @@
     }
     a { color: inherit; text-decoration: none; }
 
-    .container { max-width: 960px; margin: 0 auto; padding: 0 24px; }
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
 
     header {
       position: sticky;
@@ -61,6 +66,12 @@
       align-items: center;
       justify-content: space-between;
       gap: 16px;
+    }
+
+    .nav-left {
+      display: flex;
+      align-items: center;
+      gap: 28px;
     }
 
     .brand {
@@ -99,44 +110,126 @@
     }
     .icon-btn:hover { background: var(--bg-soft); }
 
-    main { padding: 56px 0 80px; }
+    main { padding: 44px 0 80px; }
 
-    .page-head {
-      text-align: center;
-      margin-bottom: 44px;
+    .guide-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 216px;
+      gap: 36px;
+      align-items: start;
     }
-    .page-head h1 {
-      font-size: 36px;
+
+    .guide-content {
+      display: flex;
+      flex-direction: column;
+      gap: 44px;
+    }
+
+    .guide-panel {
+      scroll-margin-top: 88px;
+    }
+
+    .guide-panel + .guide-panel {
+      padding-top: 32px;
+      border-top: 1px solid var(--border);
+    }
+
+    .panel-head {
+      margin-bottom: 18px;
+    }
+
+    .panel-eyebrow {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .panel-head h1,
+    .panel-head h2 {
+      font-size: 24px;
       font-weight: 800;
       letter-spacing: -0.02em;
-      margin-bottom: 10px;
-    }
-    .page-head p { color: var(--text-muted); font-size: 15px; }
-
-    .manual-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 20px;
-      margin-bottom: 24px;
+      margin-bottom: 6px;
     }
 
-    .manual-card, .shortcut-box {
+    .panel-head p {
+      color: var(--text-muted);
+      font-size: 15px;
+      line-height: 1.75;
+    }
+
+    .overview-cards {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .view-card, .manual-card, .shortcut-box {
       background: var(--bg-elevated);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 24px 26px;
+      padding: 26px 28px;
       box-shadow: var(--shadow-sm);
     }
 
-    .manual-card h2, .shortcut-box h2 {
-      font-size: 17px;
-      font-weight: 700;
+    .view-card-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
       margin-bottom: 10px;
     }
 
-    .manual-card p {
-      font-size: 14px;
+    .view-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .view-card h2, .manual-card h2, .shortcut-box h2 {
+      font-size: 19px;
+      font-weight: 750;
+    }
+
+    .view-card p, .manual-card p {
+      font-size: 14.5px;
       color: var(--text-muted);
+      line-height: 1.8;
+    }
+
+    .view-shot {
+      margin-top: 18px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-md);
+      background: var(--bg-soft);
+    }
+
+    .view-shot img {
+      display: block;
+      width: 100%;
+      height: auto;
+      cursor: zoom-in;
+    }
+
+    .manual-list {
+      margin-top: 14px;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      color: var(--text-muted);
+      font-size: 14.5px;
       line-height: 1.75;
     }
 
@@ -161,7 +254,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 8px 0;
+      padding: 10px 0;
       border-bottom: 1px solid var(--border);
       font-size: 14px;
       color: var(--text-muted);
@@ -184,18 +277,85 @@
       color: var(--text);
     }
 
-    .back-bar {
-      margin-top: 36px;
+    /* 右侧书签导航 */
+    .bookmark-rail {
+      position: sticky;
+      top: 96px;
       display: flex;
-      justify-content: center;
-      gap: 14px;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .bookmark-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 0 12px 6px;
+    }
+
+    .bookmark-tab {
+      position: relative;
+      width: 100%;
+      text-align: left;
+      padding: 11px 14px 11px 16px;
+      border-radius: 10px 14px 14px 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.18s ease, background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+    }
+
+    .bookmark-tab::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 8px;
+      bottom: 8px;
+      width: 3px;
+      border-radius: 0 3px 3px 0;
+      background: transparent;
+      transition: background 0.18s ease;
+    }
+
+    .bookmark-tab:hover {
+      color: var(--text);
+      transform: translateX(-3px);
+    }
+
+    .bookmark-tab.active {
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+      transform: translateX(-5px);
+    }
+
+    .bookmark-tab.active::before {
+      background: var(--accent);
+    }
+
+    .back-bar {
+      margin-top: 32px;
+      display: flex;
+      justify-content: flex-start;
+      gap: 12px;
     }
 
     .btn {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 11px 22px;
+      padding: 10px 20px;
       border-radius: 11px;
       font-size: 14px;
       font-weight: 600;
@@ -209,8 +369,55 @@
       border-color: transparent;
     }
 
-    @media (max-width: 720px) {
-      .manual-grid, .shortcut-grid { grid-template-columns: 1fr; }
+    /* 图片放大灯箱 */
+    .img-lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 28px;
+      background: rgba(12, 12, 14, 0.82);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+      cursor: zoom-out;
+    }
+
+    .img-lightbox.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .img-lightbox img {
+      max-width: 94vw;
+      max-height: 90vh;
+      border-radius: 14px;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
+    }
+
+    @media (max-width: 860px) {
+      .guide-layout {
+        grid-template-columns: 1fr;
+        gap: 24px;
+      }
+      .bookmark-rail {
+        position: static;
+        order: -1;
+        flex-direction: row;
+        flex-wrap: wrap;
+      }
+      .bookmark-title { width: 100%; padding-bottom: 0; }
+      .bookmark-tab {
+        width: auto;
+        border-radius: 10px;
+        padding: 8px 14px;
+      }
+      .bookmark-tab.active, .bookmark-tab:hover { transform: none; }
+      .shortcut-grid { grid-template-columns: 1fr; }
       .nav-links { display: none; }
     }
   </style>
@@ -218,16 +425,18 @@
 <body>
   <header>
     <div class="container nav">
-      <a href="./index.html" class="brand">
-        <img id="brandLogo" src="./assets/icon.svg" alt="Kapok" />
-        <span>Kapok</span>
-      </a>
-      <nav class="nav-links">
-        <a href="./index.html#features" data-i18n="navFeatures">主要功能</a>
-        <a href="./guide.html" class="active" data-i18n="navManual">使用手册</a>
-        <a href="./index.html#download" data-i18n="navDownload">下载</a>
-        <a href="./index.html#faq" data-i18n="navFaq">常见问题</a>
-      </nav>
+      <div class="nav-left">
+        <a href="./index.html" class="brand">
+          <img id="brandLogo" src="./assets/icon.svg" alt="Kapok" />
+          <span>Kapok</span>
+        </a>
+        <nav class="nav-links">
+          <a href="./index.html#features" data-i18n="navFeatures">主要功能</a>
+          <a href="./guide.html" class="active" data-i18n="navManual">使用手册</a>
+          <a href="./index.html#download" data-i18n="navDownload">下载</a>
+          <a href="./index.html#faq" data-i18n="navFaq">常见问题</a>
+        </nav>
+      </div>
       <div class="nav-actions">
         <button class="icon-btn" id="langToggle" title="Switch Language">EN</button>
         <button class="icon-btn" id="themeToggle" title="切换浅色 / 深色模式">☀️</button>
@@ -236,52 +445,132 @@
   </header>
 
   <main>
-    <div class="container">
-      <div class="page-head">
-        <h1 data-i18n="title">使用手册</h1>
-        <p data-i18n="subtitle">几分钟上手 Kapok 的全部核心操作与快捷键</p>
+    <div class="container guide-layout">
+      <div class="guide-content">
+        <!-- 默认主页：界面总览 -->
+        <section class="guide-panel active" id="overview">
+          <div class="panel-head">
+            <span class="panel-eyebrow" data-i18n="ovEyebrow">快速认识 Kapok</span>
+            <h1 data-i18n="ovTitle">只有两个界面，上手很简单</h1>
+            <p data-i18n="ovSub">Kapok 没有层层叠叠的复杂菜单，整个软件只有「播放主界面」和「播放详情页」两个界面，几分钟就能完全熟悉。</p>
+          </div>
+
+          <div class="overview-cards">
+            <div class="view-card">
+              <div class="view-card-head">
+                <span class="view-badge" data-i18n="v1Badge">界面 1</span>
+                <h2 data-i18n="v1Title">播放主界面</h2>
+              </div>
+              <p data-i18n="v1Desc">日常浏览曲库、切换播放列表、用左侧收藏集和标签整理歌曲都在这里完成；右上角「⚙ 设置」与右键歌曲编辑也全部集成在主界面中，无需跳转其他窗口。</p>
+              <div class="view-shot">
+                <img id="guideMainImg" src="./assets/appearance-zh.webp" alt="Kapok 播放主界面" />
+              </div>
+            </div>
+
+            <div class="view-card">
+              <div class="view-card-head">
+                <span class="view-badge" data-i18n="v2Badge">界面 2</span>
+                <h2 data-i18n="v2Title">播放详情页（大图模式）</h2>
+              </div>
+              <p data-i18n="v2Desc">点击左下角封面或再次点击正在播放的歌曲即可进入。左侧展示高清大图封面，右侧显示同步歌词，支持鼠标滚轮或方向键切歌，专注听歌与看歌词。</p>
+              <div class="view-shot">
+                <img id="guideNpImg" src="./assets/demo-now-playing.webp" alt="Kapok 播放详情页" />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 章节：导入与曲库 -->
+        <section class="guide-panel" id="import">
+          <div class="panel-head">
+            <span class="panel-eyebrow" data-i18n="c1Eyebrow">01 / 曲库</span>
+            <h1 data-i18n="c1Title">导入与曲库监听</h1>
+            <p data-i18n="c1Sub">把本地音乐交给 Kapok，之后新增歌曲会自动同步。</p>
+          </div>
+          <div class="manual-card">
+            <p data-i18n-html="c1Desc">直接将文件夹或音频文件拖入窗口，或在左侧栏空白处 / <code>⚙ → 曲库</code> 中导入，之后会自动检测曲库变更；已导入的目录可在 <code>⚙ → 曲库 → 曲库来源</code> 中查看或移除（不会删除磁盘文件）。</p>
+          </div>
+        </section>
+
+        <!-- 章节：收藏集与标签 -->
+        <section class="guide-panel" id="organize">
+          <div class="panel-head">
+            <span class="panel-eyebrow" data-i18n="c2Eyebrow">02 / 整理</span>
+            <h1 data-i18n="c2Title">收藏集与标签整理</h1>
+            <p data-i18n="c2Sub">用文件夹式的收藏集和灵活的标签管理大量本地音乐。</p>
+          </div>
+          <div class="manual-card">
+            <p data-i18n-html="c2Desc">点击左侧栏「收藏集」和「标签」右侧的 <code>+</code> 即可新建；拖拽任意歌曲到收藏集、标签或「我喜欢的」即可快速归类（每首歌最多 5 个标签）；右键收藏集可自定义封面并支持子收藏集。</p>
+          </div>
+        </section>
+
+        <!-- 章节：大图播放与歌词 -->
+        <section class="guide-panel" id="playback">
+          <div class="panel-head">
+            <span class="panel-eyebrow" data-i18n="c3Eyebrow">03 / 播放</span>
+            <h1 data-i18n="c3Title">大图播放与歌词</h1>
+            <p data-i18n="c3Sub">专注沉浸的播放详情页与本地歌词管理。</p>
+          </div>
+          <div class="manual-card">
+            <p data-i18n-html="c3Desc">点击左下角封面或<strong>再次点击正在播放的歌曲</strong>即可打开大图播放详情页；详情页内支持滚轮或 <code>←</code> / <code>→</code> 切歌、拖拽分隔线调节歌词栏宽度，右键歌词区可手动导入 <code>.lrc</code> / <code>.txt</code> 歌词。</p>
+          </div>
+        </section>
+
+        <!-- 章节：编辑与外观 -->
+        <section class="guide-panel" id="customize">
+          <div class="panel-head">
+            <span class="panel-eyebrow" data-i18n="c4Eyebrow">04 / 自定义</span>
+            <h1 data-i18n="c4Title">信息编辑与外观自定义</h1>
+            <p data-i18n="c4Sub">修改音频元数据与打造属于你的播放器外观。</p>
+          </div>
+          <div class="manual-card">
+            <p data-i18n-html="c4Desc">右键任意歌曲 → <strong>「编辑...」</strong> 可修改歌名/歌手/专辑、更换内嵌封面、嵌入歌词及管理标签；在 <code>⚙ → 外观</code> 中可切换 6 套主题色、自定义背景图、调节窗口透明度或开启 <code>custom.css</code> 自定义样式。</p>
+          </div>
+        </section>
+
+        <!-- 章节：常用快捷键 -->
+        <section class="guide-panel" id="shortcuts">
+          <div class="panel-head">
+            <span class="panel-eyebrow" data-i18n="scEyebrow">05 / 效率</span>
+            <h1 data-i18n="scTitle">常用快捷键</h1>
+            <p data-i18n="scSub">熟练使用快捷键，播放与切歌更顺手。</p>
+          </div>
+          <div class="shortcut-box">
+            <div class="shortcut-grid">
+              <div class="shortcut-item"><span data-i18n="s1">播放 / 暂停</span><span class="shortcut-keys"><kbd>Space</kbd></span></div>
+              <div class="shortcut-item"><span data-i18n="s2">展开 / 收起侧栏</span><span class="shortcut-keys"><kbd>Tab</kbd></span></div>
+              <div class="shortcut-item"><span data-i18n="s3">打开搜索</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>S</kbd></span></div>
+              <div class="shortcut-item"><span data-i18n="s4">新建播放列表</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>T</kbd></span></div>
+              <div class="shortcut-item"><span data-i18n="s5">切换下一个 / 上一个播放列表</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd></span></div>
+              <div class="shortcut-item"><span data-i18n="s6">最小化到托盘</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>W</kbd></span></div>
+              <div class="shortcut-item"><span data-i18n="s7">上一曲 / 下一曲</span><span class="shortcut-keys"><kbd>←</kbd> / <kbd>→</kbd></span></div>
+              <div class="shortcut-item"><span data-i18n="s8">关闭详情页</span><span class="shortcut-keys"><kbd>↓</kbd></span></div>
+              <div class="shortcut-item"><span data-i18n="s9">全屏切换</span><span class="shortcut-keys"><kbd>F11</kbd></span></div>
+            </div>
+          </div>
+        </section>
+
+        <div class="back-bar">
+          <a class="btn" href="./index.html" data-i18n="backHome">← 返回首页</a>
+        </div>
       </div>
 
-      <div class="manual-grid">
-        <div class="manual-card">
-          <h2 data-i18n="c1Title">导入与曲库监听</h2>
-          <p data-i18n-html="c1Desc">直接将文件夹或音频文件拖入窗口，或在左侧栏空白处 / <code>⚙ → 曲库</code> 中导入，之后会自动检测曲库变更；已导入的目录可在 <code>⚙ → 曲库 → 曲库来源</code> 中查看或移除（不会删除磁盘文件）。</p>
-        </div>
-        <div class="manual-card">
-          <h2 data-i18n="c2Title">收藏集与标签整理</h2>
-          <p data-i18n-html="c2Desc">点击左侧栏「收藏集」和「标签」右侧的 <code>+</code> 即可新建；拖拽任意歌曲到收藏集、标签或「我喜欢的」即可快速归类（每首歌最多 5 个标签）；右键收藏集可自定义封面并支持子收藏集。</p>
-        </div>
-        <div class="manual-card">
-          <h2 data-i18n="c3Title">大图播放与歌词</h2>
-          <p data-i18n-html="c3Desc">点击左下角封面或<strong>再次点击正在播放的歌曲</strong>即可打开大图播放详情页；详情页内支持滚轮或 <code>←</code> / <code>→</code> 切歌、拖拽分隔线调节歌词栏宽度，右键歌词区可手动导入 <code>.lrc</code> / <code>.txt</code> 歌词。</p>
-        </div>
-        <div class="manual-card">
-          <h2 data-i18n="c4Title">信息编辑与外观自定义</h2>
-          <p data-i18n-html="c4Desc">右键任意歌曲 → <strong>「编辑...」</strong> 可修改歌名/歌手/专辑、更换内嵌封面、嵌入歌词及管理标签；在 <code>⚙ → 外观</code> 中可切换 6 套主题色、自定义背景图、调节窗口透明度或开启 <code>custom.css</code> 自定义样式。</p>
-        </div>
-      </div>
-
-      <div class="shortcut-box">
-        <h2 data-i18n="scTitle">常用快捷键</h2>
-        <div class="shortcut-grid">
-          <div class="shortcut-item"><span data-i18n="s1">播放 / 暂停</span><span class="shortcut-keys"><kbd>Space</kbd></span></div>
-          <div class="shortcut-item"><span data-i18n="s2">展开 / 收起侧栏</span><span class="shortcut-keys"><kbd>Tab</kbd></span></div>
-          <div class="shortcut-item"><span data-i18n="s3">打开搜索</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>S</kbd></span></div>
-          <div class="shortcut-item"><span data-i18n="s4">新建播放列表</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>T</kbd></span></div>
-          <div class="shortcut-item"><span data-i18n="s5">切换下一个 / 上一个播放列表</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd></span></div>
-          <div class="shortcut-item"><span data-i18n="s6">最小化到托盘</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>W</kbd></span></div>
-          <div class="shortcut-item"><span data-i18n="s7">上一曲 / 下一曲</span><span class="shortcut-keys"><kbd>←</kbd> / <kbd>→</kbd></span></div>
-          <div class="shortcut-item"><span data-i18n="s8">关闭详情页</span><span class="shortcut-keys"><kbd>↓</kbd></span></div>
-          <div class="shortcut-item"><span data-i18n="s9">全屏切换</span><span class="shortcut-keys"><kbd>F11</kbd></span></div>
-        </div>
-      </div>
-
-      <div class="back-bar">
-        <a class="btn" href="./index.html" data-i18n="backHome">← 返回首页</a>
-        <a class="btn btn-primary" href="./index.html#download" data-i18n="goDownload">获取 Kapok</a>
-      </div>
+      <!-- 右侧书签栏 -->
+      <aside class="bookmark-rail" aria-label="章节书签">
+        <div class="bookmark-title" data-i18n="bmTitle">章节书签</div>
+        <button class="bookmark-tab active" type="button" data-panel="overview" data-i18n="bmOverview">主页 · 界面总览</button>
+        <button class="bookmark-tab" type="button" data-panel="import" data-i18n="bmImport">导入与曲库</button>
+        <button class="bookmark-tab" type="button" data-panel="organize" data-i18n="bmOrganize">收藏集与标签</button>
+        <button class="bookmark-tab" type="button" data-panel="playback" data-i18n="bmPlayback">大图播放与歌词</button>
+        <button class="bookmark-tab" type="button" data-panel="customize" data-i18n="bmCustomize">编辑与外观</button>
+        <button class="bookmark-tab" type="button" data-panel="shortcuts" data-i18n="bmShortcuts">常用快捷键</button>
+      </aside>
     </div>
   </main>
+
+  <div class="img-lightbox" id="imgLightbox" role="dialog" aria-modal="true" aria-hidden="true">
+    <img id="imgLightboxImg" src="" alt="" />
+  </div>
 
   <script>
     const root = document.documentElement;
@@ -306,20 +595,88 @@
       applyTheme(next);
     });
 
+    // 右侧书签平滑跳转 + 滚动高亮当前章节
+    const bookmarkTabs = Array.from(document.querySelectorAll(".bookmark-tab"));
+    const guidePanels = Array.from(document.querySelectorAll(".guide-panel"));
+
+    function setActiveBookmark(panelId) {
+      bookmarkTabs.forEach((b) => b.classList.toggle("active", b.dataset.panel === panelId));
+    }
+
+    bookmarkTabs.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = document.getElementById(btn.dataset.panel);
+        if (!target) return;
+        setActiveBookmark(btn.dataset.panel);
+        history.replaceState(null, "", `#${btn.dataset.panel}`);
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+
+    function syncBookmarkOnScroll() {
+      const offset = 130;
+      let currentId = guidePanels[0]?.id || "overview";
+      for (const panel of guidePanels) {
+        if (panel.getBoundingClientRect().top <= offset) {
+          currentId = panel.id;
+        }
+      }
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 16) {
+        currentId = guidePanels[guidePanels.length - 1]?.id || currentId;
+      }
+      setActiveBookmark(currentId);
+    }
+
+    window.addEventListener("scroll", syncBookmarkOnScroll, { passive: true });
+    const initialHash = (location.hash || "").replace("#", "");
+    if (initialHash && document.getElementById(initialHash)) {
+      setActiveBookmark(initialHash);
+    } else {
+      syncBookmarkOnScroll();
+    }
+
+    // 截图点击放大灯箱
+    const lightbox = document.getElementById("imgLightbox");
+    const lightboxImg = document.getElementById("imgLightboxImg");
+    document.querySelectorAll(".view-shot img").forEach((img) => {
+      img.addEventListener("click", () => {
+        lightboxImg.src = img.currentSrc || img.src;
+        lightboxImg.alt = img.alt;
+        lightbox.classList.add("open");
+        lightbox.setAttribute("aria-hidden", "false");
+      });
+    });
+    lightbox.addEventListener("click", () => {
+      lightbox.classList.remove("open");
+      lightbox.setAttribute("aria-hidden", "true");
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") lightbox.classList.remove("open");
+    });
+
     const I18N = {
       zh: {
         pageTitle: "使用手册 — Kapok",
         navFeatures: "主要功能", navManual: "使用手册", navDownload: "下载", navFaq: "常见问题",
-        title: "使用手册", subtitle: "几分钟上手 Kapok 的全部核心操作与快捷键",
-        c1Title: "导入与曲库监听",
+        bmTitle: "章节书签",
+        bmOverview: "主页 · 界面总览", bmImport: "导入与曲库", bmOrganize: "收藏集与标签",
+        bmPlayback: "大图播放与歌词", bmCustomize: "编辑与外观", bmShortcuts: "常用快捷键",
+        ovEyebrow: "快速认识 Kapok",
+        ovTitle: "只有两个界面，上手很简单",
+        ovSub: "Kapok 没有层层叠叠的复杂菜单，整个软件只有「播放主界面」和「播放详情页」两个界面，几分钟就能完全熟悉。",
+        v1Badge: "界面 1", v1Title: "播放主界面",
+        v1Desc: "日常浏览曲库、切换播放列表、用左侧收藏集和标签整理歌曲都在这里完成；右上角「⚙ 设置」与右键歌曲编辑也全部集成在主界面中，无需跳转其他窗口。",
+        v2Badge: "界面 2", v2Title: "播放详情页（大图模式）",
+        v2Desc: "点击左下角封面或再次点击正在播放的歌曲即可进入。左侧展示高清大图封面，右侧显示同步歌词，支持鼠标滚轮或方向键切歌，专注听歌与看歌词。",
+        c1Eyebrow: "01 / 曲库", c1Title: "导入与曲库监听", c1Sub: "把本地音乐交给 Kapok，之后新增歌曲会自动同步。",
         c1Desc: "直接将文件夹或音频文件拖入窗口，或在左侧栏空白处 / <code>⚙ → 曲库</code> 中导入，之后会自动检测曲库变更；已导入的目录可在 <code>⚙ → 曲库 → 曲库来源</code> 中查看或移除（不会删除磁盘文件）。",
-        c2Title: "收藏集与标签整理",
+        c2Eyebrow: "02 / 整理", c2Title: "收藏集与标签整理", c2Sub: "用文件夹式的收藏集和灵活的标签管理大量本地音乐。",
         c2Desc: "点击左侧栏「收藏集」和「标签」右侧的 <code>+</code> 即可新建；拖拽任意歌曲到收藏集、标签或「我喜欢的」即可快速归类（每首歌最多 5 个标签）；右键收藏集可自定义封面并支持子收藏集。",
-        c3Title: "大图播放与歌词",
+        c3Eyebrow: "03 / 播放", c3Title: "大图播放与歌词", c3Sub: "专注沉浸的播放详情页与本地歌词管理。",
         c3Desc: "点击左下角封面或<strong>再次点击正在播放的歌曲</strong>即可打开大图播放详情页；详情页内支持滚轮或 <code>←</code> / <code>→</code> 切歌、拖拽分隔线调节歌词栏宽度，右键歌词区可手动导入 <code>.lrc</code> / <code>.txt</code> 歌词。",
-        c4Title: "信息编辑与外观自定义",
+        c4Eyebrow: "04 / 自定义", c4Title: "信息编辑与外观自定义", c4Sub: "修改音频元数据与打造属于你的播放器外观。",
         c4Desc: "右键任意歌曲 → <strong>「编辑...」</strong> 可修改歌名/歌手/专辑、更换内嵌封面、嵌入歌词及管理标签；在 <code>⚙ → 外观</code> 中可切换 6 套主题色、自定义背景图、调节窗口透明度或开启 <code>custom.css</code> 自定义样式。",
-        scTitle: "常用快捷键",
+        scEyebrow: "05 / 效率", scTitle: "常用快捷键", scSub: "熟练使用快捷键，播放与切歌更顺手。",
         s1: "播放 / 暂停", s2: "展开 / 收起侧栏", s3: "打开搜索", s4: "新建播放列表",
         s5: "切换下一个 / 上一个播放列表", s6: "最小化到托盘", s7: "上一曲 / 下一曲", s8: "关闭详情页", s9: "全屏切换",
         backHome: "← 返回首页", goDownload: "获取 Kapok",
@@ -327,16 +684,25 @@
       en: {
         pageTitle: "User Guide — Kapok",
         navFeatures: "Features", navManual: "Guide", navDownload: "Download", navFaq: "FAQ",
-        title: "User Guide", subtitle: "Get started with Kapok's core workflows and keyboard shortcuts",
-        c1Title: "Import & Folder Watching",
+        bmTitle: "Chapters",
+        bmOverview: "Home · Overview", bmImport: "Import & Library", bmOrganize: "Collections & Tags",
+        bmPlayback: "Now Playing & Lyrics", bmCustomize: "Editing & Appearance", bmShortcuts: "Shortcuts",
+        ovEyebrow: "Meet Kapok",
+        ovTitle: "Only Two Views. Simpler Than You Think.",
+        ovSub: "Kapok has no maze of nested menus — the entire app consists of just two clean views: the Main Player View and the Now Playing View.",
+        v1Badge: "View 1", v1Title: "Main Player View",
+        v1Desc: "Browse your library, switch playlists, organize with collections & tags, open Settings (⚙), and right-click tracks to edit metadata — everything lives right here.",
+        v2Badge: "View 2", v2Title: "Now Playing View (Large Cover)",
+        v2Desc: "Click the bottom-left cover or click the currently playing track again to enter. Enjoy large album artwork alongside synced lyrics, with scroll-wheel or arrow-key track switching.",
+        c1Eyebrow: "01 / LIBRARY", c1Title: "Import & Folder Watching", c1Sub: "Add your local music once and Kapok keeps it in sync.",
         c1Desc: "Drag folders or audio files into the window, or import via the sidebar / <code>⚙ → Library</code>. Kapok watches folders automatically; manage sources anytime under <code>⚙ → Library → Library Sources</code> (never deletes files on disk).",
-        c2Title: "Collections & Tags",
+        c2Eyebrow: "02 / ORGANIZE", c2Title: "Collections & Tags", c2Sub: "Organize large local libraries with nested folders and flexible tags.",
         c2Desc: "Click <code>+</code> next to Collections or Tags in the sidebar to create new ones. Drag tracks onto collections, tags, or Favorites to organize (up to 5 tags per track). Right-click a collection to set a custom cover or add sub-collections.",
-        c3Title: "Now Playing & Lyrics",
+        c3Eyebrow: "03 / PLAYBACK", c3Title: "Now Playing & Lyrics", c3Sub: "Immersive large-cover view with local synced lyrics.",
         c3Desc: "Click the bottom-left cover or <strong>click the currently playing track again</strong> to open the large-cover Now Playing view. Use mouse wheel or <code>←</code> / <code>→</code> to switch tracks, drag the divider to resize lyrics, or right-click lyrics to import <code>.lrc</code> / <code>.txt</code>.",
-        c4Title: "Editing & Customization",
+        c4Eyebrow: "04 / CUSTOMIZE", c4Title: "Editing & Appearance", c4Sub: "Edit audio metadata and personalize the player to your taste.",
         c4Desc: "Right-click any track → <strong>Edit...</strong> to modify metadata, embedded cover/lyrics, and tags. Under <code>⚙ → Appearance</code>, customize 6 accent palettes, background image, window opacity, or enable <code>custom.css</code>.",
-        scTitle: "Keyboard Shortcuts",
+        scEyebrow: "05 / SHORTCUTS", scTitle: "Keyboard Shortcuts", scSub: "Navigate and control playback effortlessly.",
         s1: "Play / Pause", s2: "Toggle Sidebar", s3: "Search Library", s4: "New Playlist",
         s5: "Next / Previous Playlist", s6: "Minimize to Tray", s7: "Previous / Next Track", s8: "Close Now Playing", s9: "Toggle Fullscreen",
         backHome: "← Back to Home", goDownload: "Get Kapok",
@@ -355,6 +721,10 @@
       langToggleBtn.textContent = lang === "en" ? "中文" : "EN";
       document.querySelectorAll("[data-i18n]").forEach((el) => { if (d[el.dataset.i18n]) el.textContent = d[el.dataset.i18n]; });
       document.querySelectorAll("[data-i18n-html]").forEach((el) => { if (d[el.dataset.i18nHtml]) el.innerHTML = d[el.dataset.i18nHtml]; });
+
+      // 主界面截图随中英文切换，大图模式共用 demo-now-playing.webp
+      const mainImg = document.getElementById("guideMainImg");
+      if (mainImg) mainImg.src = lang === "en" ? "./assets/appearance-en.webp" : "./assets/appearance-zh.webp";
     }
 
     langToggleBtn.addEventListener("click", () => {

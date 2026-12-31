@@ -228,8 +228,20 @@ export const backend = {
   openCustomCss: () => invokeSafe<string>("open_custom_css"),
   cacheCollectionCover: (sourcePath: string) =>
     invokeSafe<string>("cache_collection_cover", { sourcePath }),
-  deleteTrackFile: (path: string, stopPlayback: boolean) =>
-    invokeSafe<void>("delete_track_file", { path, stopPlayback }),
+  deleteTrackFile: async (
+    path: string,
+    stopPlayback: boolean,
+  ): Promise<{ ok: boolean; error: string | null }> => {
+    if (!isTauri()) return { ok: false, error: "Not running in desktop app" };
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke<void>("delete_track_file", { path, stopPlayback });
+      return { ok: true, error: null };
+    } catch (err) {
+      const message = typeof err === "string" ? err : err instanceof Error ? err.message : String(err);
+      return { ok: false, error: message };
+    }
+  },
   setThemeIcon: (theme: "light" | "dark") =>
     invokeSafe<void>("set_theme_icon", { theme }),
 };

@@ -26,11 +26,11 @@
 
 | 画廊视图 | 自定义背景 |
 | :---: | :---: |
-| <img src="docs/assets/gallery-view.png" alt="画廊视图" width="440" /> | <img src="docs/assets/custom-bg-zh.png" alt="自定义背景" width="440" /> |
+| <img src="docs/assets/gallery-view.webp" alt="画廊视图" width="440" /> | <img src="docs/assets/custom-bg-zh.webp" alt="自定义背景" width="440" /> |
 
 | 拖拽整理 | 播放详情 |
 | :---: | :---: |
-| <img src="docs/assets/demo-drag.png" alt="拖拽整理" width="440" /> | <img src="docs/assets/demo-now-playing.png" alt="播放详情" width="440" /> |
+| <img src="docs/assets/demo-drag.webp" alt="拖拽整理" width="440" /> | <img src="docs/assets/demo-now-playing.webp" alt="播放详情" width="440" /> |
 
 ## 特性
 
