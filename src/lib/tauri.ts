@@ -200,8 +200,21 @@ export const backend = {
       return { newPath: null, error: message };
     }
   },
-  loadTrack: (path: string, startSec?: number, paused?: boolean) =>
-    invokeSafe<void>("player_load", { path, startSec, paused }),
+  loadTrack: async (
+    path: string,
+    startSec?: number,
+    paused?: boolean,
+  ): Promise<{ ok: boolean; error: string | null }> => {
+    if (!isTauri()) return { ok: false, error: "Not running in desktop app" };
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke<void>("player_load", { path, startSec, paused });
+      return { ok: true, error: null };
+    } catch (err) {
+      const message = typeof err === "string" ? err : err instanceof Error ? err.message : String(err);
+      return { ok: false, error: message };
+    }
+  },
   playPause: (playing: boolean) => invokeSafe<void>("player_set_paused", { paused: !playing }),
   seek: (positionSec: number) => invokeSafe<void>("player_seek", { positionSec }),
   setVolume: (volumeDb: number, muted: boolean) =>

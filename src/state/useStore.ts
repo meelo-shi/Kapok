@@ -136,6 +136,7 @@ export function usePlayerStore() {
   const toastTimerRef = useRef<number | null>(null);
   const requestedWaveformIdRef = useRef<string | null>(null);
   const requestedLyricsIdRef = useRef<string | null>(null);
+  const loadRequestSeqRef = useRef(0);
 
   // Active playlist & track helpers
   const activePlaylist = useMemo(
@@ -188,6 +189,23 @@ export function usePlayerStore() {
       toastTimerRef.current = null;
     }, 2800);
   }, []);
+
+  // Loads a track while surfacing backend failures (for example libmpv unavailable) instead of
+  // leaving the optimistic `isPlaying: true` state silently stuck.
+  const loadTrackWithFeedback = useCallback(
+    async (path: string, startSec: number, paused: boolean): Promise<boolean> => {
+      const requestSeq = ++loadRequestSeqRef.current;
+      const result = await backend.loadTrack(path, startSec, paused);
+      if (result.ok) return true;
+      // A newer load request superseded this one; its result is authoritative.
+      if (requestSeq !== loadRequestSeqRef.current) return false;
+      console.error("[player load failed]", result.error);
+      setPlayback((p) => ({ ...p, isPlaying: false }));
+      showToast(t(stateRef.current.settings.lang, "toastPlayError"), "error");
+      return false;
+    },
+    [showToast],
+  );
 
   useEffect(() => {
     return () => {
@@ -792,12 +810,12 @@ export function usePlayerStore() {
           };
           stateRef.current.playback = nextPb;
           setPlayback(nextPb);
-          void backend.loadTrack(firstTrack.path, 0, false);
+          void loadTrackWithFeedback(firstTrack.path, 0, false);
           void backend.setVolume(linearToDb(curPb.volume), curPb.muted);
         }
       }
     },
-    [],
+    [loadTrackWithFeedback],
   );
 
   const refreshLibrary = useCallback(async () => {
@@ -1206,7 +1224,7 @@ export function usePlayerStore() {
           const latestTrack = latest.tracks[trackId];
           if (!latestTrack) return;
           pendingResumeTrackIdRef.current = null;
-          void backend.loadTrack(latestTrack.path, latest.playback.positionSec, false);
+          void loadTrackWithFeedback(latestTrack.path, latest.playback.positionSec, false);
           void backend.setVolume(linearToDb(latest.playback.volume), latest.playback.muted);
         }, delayMs);
         return;
@@ -1223,10 +1241,10 @@ export function usePlayerStore() {
         durationSec: tr.durationSec || 0,
         waveformPeaks: p.currentTrackId === trackId ? p.waveformPeaks : null,
       }));
-      void backend.loadTrack(tr.path, 0, false);
+      void loadTrackWithFeedback(tr.path, 0, false);
       void backend.setVolume(linearToDb(curPb.volume), curPb.muted);
     },
-    [],
+    [loadTrackWithFeedback],
   );
 
   const playTrack = useCallback(
@@ -1270,14 +1288,14 @@ export function usePlayerStore() {
       pendingResumeTrackIdRef.current = null;
       if (!tr) return;
       setPlayback((p) => ({ ...p, isPlaying: true }));
-      void backend.loadTrack(tr.path, curPb.positionSec, false);
+      void loadTrackWithFeedback(tr.path, curPb.positionSec, false);
       void backend.setVolume(linearToDb(curPb.volume), curPb.muted);
       return;
     }
     const next = !curPb.isPlaying;
     setPlayback((p) => ({ ...p, isPlaying: next }));
     void backend.playPause(next);
-  }, [playTrackInternal]);
+  }, [loadTrackWithFeedback, playTrackInternal]);
 
   const advanceInPlaylist = useCallback(
     (dir: 1 | -1, manual = false) => {
@@ -1499,7 +1517,7 @@ export function usePlayerStore() {
             if (wasPendingResume) {
               pendingResumeTrackIdRef.current = newId;
             } else {
-              void backend.loadTrack(movedTrack.path, resumePos, !wasPlaying);
+              void loadTrackWithFeedback(movedTrack.path, resumePos, !wasPlaying);
             }
           }
         }
@@ -1512,7 +1530,7 @@ export function usePlayerStore() {
       schedulePersist(150);
       return true;
     },
-    [refreshLibrary, schedulePersist, showToast],
+    [loadTrackWithFeedback, refreshLibrary, schedulePersist, showToast],
   );
 
   const moveTrackOutOfFolder = useCallback(
@@ -1740,8 +1758,16 @@ export function usePlayerStore() {
   useEffect(() => {
     if (!isTauri()) return;
     void backend.playerStatus().then((st) => {
-      if (st && !st.available) console.error("[libmpv unavailable]", st.error);
-      else if (st?.loadedFrom) console.info("[libmpv loaded]", st.loadedFrom);
+      if (st && !st.available) {
+        console.error("[libmpv unavailable]", st.error);
+        setPlayback((p) => (p.isPlaying ? { ...p, isPlaying: false } : p));
+        handlersRef.current.showToast(
+          t(stateRef.current.settings.lang, "toastPlayerUnavailable"),
+          "error",
+        );
+      } else if (st?.loadedFrom) {
+        console.info("[libmpv loaded]", st.loadedFrom);
+      }
     });
 
     let disposed = false;
@@ -1782,7 +1808,7 @@ export function usePlayerStore() {
           const tr = trMap[pb.currentTrackId];
           pendingResumeTrackIdRef.current = null;
           setPlayback((p) => ({ ...p, positionSec: 0, isPlaying: true }));
-          void backend.loadTrack(tr.path, 0, false);
+          void loadTrackWithFeedback(tr.path, 0, false);
           return;
         }
         handlersRef.current.advanceInPlaylist(1);
@@ -1816,7 +1842,7 @@ export function usePlayerStore() {
       for (const fn of unsubs) fn();
       unsubs.length = 0;
     };
-  }, [playTrack]);
+  }, [loadTrackWithFeedback, playTrack]);
 
   // Single source of truth for fetching waveform peaks (avoids duplicate parallel decodes)
   useEffect(() => {

@@ -352,6 +352,27 @@ pub struct MpvPlayer {
     status: PlayerStatus,
 }
 
+/// Forces the process-wide C numeric locale required by libmpv.
+///
+/// Tauri/GTK calls `setlocale(LC_ALL, "")` during startup, which makes `LC_NUMERIC` follow the
+/// user's system locale (for example `en_US.UTF-8`). libmpv's `mpv_create()` rejects any
+/// non-`"C"` numeric locale with "Non-C locale detected" and returns NULL, so the numeric locale
+/// must be restored before creating the handle.
+#[cfg(unix)]
+fn ensure_c_numeric_locale() -> bool {
+    use std::os::raw::{c_char, c_int};
+
+    extern "C" {
+        fn setlocale(category: c_int, locale: *const c_char) -> *mut c_char;
+    }
+
+    // `LC_NUMERIC` is 1 on glibc, musl, macOS and the BSDs.
+    const LC_NUMERIC: c_int = 1;
+    // SAFETY: `"C"` is a NUL-terminated static string; setlocale does not retain the pointer.
+    let previous = unsafe { setlocale(LC_NUMERIC, b"C\0".as_ptr().cast()) };
+    !previous.is_null()
+}
+
 impl MpvPlayer {
     /// Initializes `libmpv` and spawns the background event-dispatch thread.
     /// Never panics if `libmpv` is missing; unavailable state is reported via [`Self::status`].
@@ -379,6 +400,12 @@ impl MpvPlayer {
     fn create_handle(app: AppHandle) -> Result<(MpvHandle, String), String> {
         let (api, loaded_from) = MpvApi::load()?;
         let api = Arc::new(api);
+
+        // Must run before `mpv_create`, which hard-fails when LC_NUMERIC is not "C".
+        #[cfg(unix)]
+        if !ensure_c_numeric_locale() {
+            return Err("Failed to set LC_NUMERIC=C required by libmpv".to_string());
+        }
 
         let ctx = unsafe { (api.create)() };
         if ctx.is_null() {
