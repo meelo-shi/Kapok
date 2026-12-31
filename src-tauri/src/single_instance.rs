@@ -307,6 +307,7 @@ mod imp {
         fn acquire(path: &Path) -> Option<Self> {
             let file = OpenOptions::new()
                 .create(true)
+                .truncate(false)
                 .read(true)
                 .write(true)
                 .open(path)
