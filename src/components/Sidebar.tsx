@@ -825,9 +825,23 @@ export function Sidebar({ store, ctxMenuOpen, onContextMenu, onEditTrackTags }: 
                 className="icon-btn"
                 style={{ width: 22, height: 22 }}
                 title={t(lang, "collectionNew")}
-                onClick={() => {
-                  setColDraft("");
-                  setCreatingCollectionParentId(null);
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  onContextMenu(rect.left, rect.bottom + 4, [
+                    {
+                      id: "col-btn-new",
+                      label: t(lang, "collectionNew"),
+                      icon: <IconPlus size={14} />,
+                      onClick: () => beginCollectionCreate(null),
+                    },
+                    {
+                      id: "col-btn-import",
+                      label: t(lang, "collectionImport"),
+                      icon: <IconFolderOutline size={14} />,
+                      onClick: () => void store.importFoldersAsCollections(),
+                    },
+                  ]);
                 }}
               >
                 <IconPlus size={12} />
@@ -921,19 +935,6 @@ export function Sidebar({ store, ctxMenuOpen, onContextMenu, onEditTrackTags }: 
                           });
                         }
                         entries.push(
-                          {
-                            id: "import-folder",
-                            label: t(lang, "menuAddFolder"),
-                            icon: <IconFolderOutline size={14} />,
-                            separatorBefore: entries.length > 0 && depth + 1 >= MAX_COLLECTION_DEPTH,
-                            onClick: () => void store.importFoldersToCollection(col.id),
-                          },
-                          {
-                            id: "import-files",
-                            label: t(lang, "menuAddFiles"),
-                            icon: <IconMusicNote size={14} />,
-                            onClick: () => void store.importFilesToCollection(col.id),
-                          },
                           {
                             id: "set-cover",
                             label: t(lang, "collectionSetCover"),
@@ -1155,23 +1156,10 @@ export function Sidebar({ store, ctxMenuOpen, onContextMenu, onEditTrackTags }: 
                                 ]
                               : []),
                             {
-                              id: "import-folder-tag",
-                              label: t(lang, "menuAddFolder"),
-                              icon: <IconFolderOutline size={14} />,
-                              separatorBefore: displayIds.length > 0,
-                              onClick: () => void store.importFoldersToTag(tag),
-                            },
-                            {
-                              id: "import-files-tag",
-                              label: t(lang, "menuAddFiles"),
-                              icon: <IconMusicNote size={14} />,
-                              onClick: () => void store.importFilesToTag(tag),
-                            },
-                            {
                               id: "rename-tag",
                               label: t(lang, "plRename"),
                               icon: <IconEdit size={14} />,
-                              separatorBefore: true,
+                              separatorBefore: displayIds.length > 0,
                               onClick: () => {
                                 setRenamingTag(tag);
                                 setRenameTagDraft(tag);

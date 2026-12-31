@@ -2032,6 +2032,32 @@ export function usePlayerStore() {
     );
   }, []);
 
+  const importFoldersAsCollections = useCallback(async () => {
+    const picked = await pickFoldersDialog();
+    if (!picked || picked.length === 0) return;
+    await ingestPaths(picked, false);
+    const created: Collection[] = [];
+    for (const rawPath of picked) {
+      const cleanPath = rawPath.replace(/[\\/]+$/, "");
+      const name = cleanPath.split(/[\\/]/).pop()?.trim() || "Collection";
+      const prefix = normalizePathKey(cleanPath) + "/";
+      const matched: string[] = [];
+      for (const tr of Object.values(stateRef.current.tracks)) {
+        if (normalizePathKey(tr.path).startsWith(prefix)) {
+          matched.push(tr.id);
+        }
+      }
+      created.push({
+        id: makeId("col"),
+        name,
+        trackIds: matched,
+      });
+    }
+    if (created.length > 0) {
+      setCollections((prev) => [...prev, ...created]);
+    }
+  }, [ingestPaths]);
+
   const importFoldersToCollection = useCallback(
     async (collectionId: string) => {
       const picked = await pickFoldersDialog();
@@ -2147,6 +2173,7 @@ export function usePlayerStore() {
     clearCollectionCover,
     importFilesToCollection,
     importFoldersToCollection,
+    importFoldersAsCollections,
     importFilesToTag,
     importFoldersToTag,
     activeTagFilter,
